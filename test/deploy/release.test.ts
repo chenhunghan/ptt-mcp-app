@@ -33,14 +33,7 @@ describe("release-please", () => {
     );
   });
 
-  it.skipIf(!existsSync(workflow))("publishes to npm only upstream and only a release, without a stored token", () => {
-    const [release, pack, npm] = read(workflow).split(/^  (?:package|npm):$/m) as [string, string, string];
-    for (const job of [pack, npm]) expect(job).toContain("if: github.repository == 'chenhunghan/ptt-mcp-app' && needs.release-please.outputs.release_created == 'true'");
-    expect(pack).toContain("ref: ${{ needs.release-please.outputs.tag_name }}");
-    expect(npm).toMatch(/permissions:\n {6}id-token: write\n {4}steps:/);
-    // Whatever runs there could publish too
-    expect(release + pack).not.toContain("id-token");
-    expect(npm).not.toMatch(/checkout|npm (ci|install|run|pack)|npx/);
-    expect(read(workflow).replace("secrets.GITHUB_TOKEN", "")).not.toMatch(/secrets\.|NODE_AUTH_TOKEN/);
+  it.skipIf(!existsSync(workflow))("needs no stored token, and publishes nothing to npm", () => {
+    expect(read(workflow).replace("secrets.GITHUB_TOKEN", "")).not.toMatch(/secrets\.|NODE_AUTH_TOKEN|id-token|npm/);
   });
 });
