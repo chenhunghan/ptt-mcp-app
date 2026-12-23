@@ -29,8 +29,9 @@ export class Imitation {
   down = false;
   /** Nobody gets an answer any more, on connections that stay open. */
   silent = false;
-  /** Recordings to go on with after a sign-in, each for one. Without one, it only shows the main menu. */
+  /** Recordings to go on with after a sign-in, each for one. Without one, it answers what's in `knows`, in any order, and shows the main menu for the rest. */
   conversations: string[] = [];
+  knows = "server/person";
   /** Whatever didn't fit the recordings */
   problems: string[] = [];
 
@@ -166,8 +167,10 @@ class Line {
       return this.end();
     }
     if (!this.typed.endsWith("\f")) return;
+    const { turns } = readRecording(this.ptt.knows);
+    const known = turns[turns.findIndex((turn) => "keys" in turn && turn.keys === this.typed) + 1];
     this.typed = "";
-    this.show(page("login/rows-100", 3));
+    this.show(known && "screen" in known ? known : page("login/rows-100", 3));
   }
 }
 
