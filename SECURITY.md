@@ -6,11 +6,11 @@ ptt-mcp-app keeps a PTT password and can write in its owner's name, so security 
 
 Use **Report a vulnerability** on this repository's *Security* tab. Please don't open a public issue. Say what you found, how to reproduce it, and the version (under *Who made this?* on your server's start page, or in Settings). Never include a real login, PIN, code or anyone's mail.
 
-Fixes ship as a release. Servers with automatic updates pick it up within a day, or at once from *Actions → Update ptt-mcp-app*. On your own computer, restarting your assistants gets it.
+Fixes ship as a release. Servers with automatic updates pick it up within a day, or at once from *Actions → Update ptt-mcp-app*. On your own computer, update as the README says.
 
 ## In scope
 
-The Worker (`src/`), the library (`src/ptt/`), the command for your own computer (`src/local/` and the npm package), the update workflow, and the Deploy to Cloudflare setup. Also text on PTT that gets out of the marks an answer puts around it.
+The Worker (`src/`), the library (`src/ptt/`), the command for your own computer (`src/local/`), the update workflow, and the Deploy to Cloudflare setup. Also text on PTT that gets out of the marks an answer puts around it.
 
 PTT takes nothing but the password, so the server keeps it in a form it can read again: encrypted with `TOKEN_ENCRYPTION_KEY`, or with a key it made itself and keeps beside it. Without a key of your own, whoever can read all of the server's storage can read the password.
 
@@ -20,7 +20,7 @@ Browsers send the cookie that keeps settings open to every page on 127.0.0.1 tha
 
 ## Out of scope
 
-PTT, Cloudflare, npm and the assistants themselves. Report those to them.
+PTT, Cloudflare and the assistants themselves. Report those to them.
 
 Programs that run as you on your own computer, including an assistant you allow to run commands: they can read what you can.
 

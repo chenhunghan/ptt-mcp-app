@@ -4,7 +4,7 @@ ptt-mcp-app is licensed under the GNU Lesser General Public License v3.0 only: s
 
 ## PyPtt
 
-`src/ptt` is a rewrite in TypeScript of [PyPtt](https://github.com/PyPtt/PyPtt) by CodingMan and the PyPtt contributors, licensed under the GNU Lesser General Public License v3 (LGPL-3.0). It was changed in structure and behaviour: see the README. The screens in `test/fixtures/pyptt` are PyPtt's own test recordings, unchanged.
+`src/ptt` is a rewrite in TypeScript of [PyPtt](https://github.com/PyPtt/PyPtt) 2.4.2, Copyright (C) CodingMan and the PyPtt contributors, licensed under the GNU Lesser General Public License v3.0, the same as this project. It was rewritten in December 2026, with another structure and in places another behaviour: the README lists the differences. The screens in `test/fixtures/pyptt` are PyPtt's own test recordings, unchanged.
 
 ## pyUAO
 
@@ -35,3 +35,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ```
+
+## pttbbs
+
+The recordings in `test/recordings` show the screens of [pttbbs](https://github.com/ptt/pttbbs), PTT's own software, licensed under the GNU General Public License v2. They were made by running it on a local computer with made-up accounts and posts. No code of pttbbs is here: `test/bbs/build.sh` builds it from its own source, only for making the recordings again. The recordings are not part of what's deployed or packaged.

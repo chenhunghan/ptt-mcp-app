@@ -4,7 +4,7 @@
 
 Ask your AI assistant what's going on on [PTT (批踢踢)](https://www.ptt.cc), Taiwan's largest bulletin board, with your own account. An MCP server you run yourself, for Claude, ChatGPT, Muse and any other app that takes MCP servers.
 
-Unofficial: not affiliated with PTT. It types and reads on PTT's text screens like a terminal does, so a change on PTT can break it.
+**Unofficial: PTT has nothing to do with it and hasn't approved it.** PTT locks accounts it takes for robots, and this could get yours locked: [read this first](#what-ptt-says-and-what-you-risk). It types and reads on PTT's text screens like a terminal does, so a change on PTT can break it.
 
 - *"What's popular on Gossiping today?"*
 - *"What did people say about my last post?"*
@@ -34,6 +34,23 @@ These act in your name. Whether your assistant asks you first is up to it and it
 
 It can't send P coins, change your password, moderate boards or send instant messages (水球).
 
+## What PTT says, and what you risk
+
+As of December 2026:
+
+- PTT's [terms of use](https://www.ptt.cc/index.ua.html) don't mention programs, as far as we found. You answer for everything done with your account, and PTT may delete posts and end accounts for what it finds unsuitable.
+- Since August 2026 PTT looks for robots, [to stop stolen accounts and scams](https://www.ptt.cc/bbs/SYSOP/M.1787581664.A.BAA.html), and says that it can hit others by mistake. The page a locked account gets [asks people not to use robots or abnormal apps](https://github.com/PyPtt/PyPtt/issues/239). PTT doesn't say what it counts as one. **It may count this.**
+- Makers of PTT apps report that [turning pages too fast](https://beptt.tw/announce/) can end the connection and lock the account too. PTT has published no numbers.
+
+So what can happen:
+
+- **Your account is locked**, for 12 hours to several days in the cases people reported, and longer if someone keeps trying. Your usual PTT app can't log in either.
+- **PTT blocks your internet address** for a while, for everyone who shares it.
+- **You're logged out elsewhere, or can't log in.** PTT allows only a few connections at once, and this server takes one. It never ends the others by itself, but you can tell it to, and then your phone is logged out too.
+- **Something is posted in your name** that breaks a board's rules or that you didn't mean. A board can then ban you from writing. Comments and sent mails can't be taken back.
+
+[What this server does about it](#how-it-looks-after-your-account) makes this less likely, not impossible. If losing your account would hurt, don't use it.
+
 ## Where to run it
 
 You need a PTT account. Both ways do the same.
@@ -49,24 +66,36 @@ If you're not sure, start on your own computer.
 
 ## On your own computer
 
-1. In a terminal, run `npx -y ptt-mcp-app setup`. A page opens in your browser. Choose a PIN, then log in to PTT. To change something later, run it again and enter your PIN.
-2. Add the server to your assistant. In Claude Code: `claude mcp add ptt -- npx -y ptt-mcp-app`. In Claude Desktop and most others, add this to the file with your MCP servers (Claude Desktop: *Settings → Developer → Edit Config*):
+It isn't on npm yet, so you build it yourself. You also need [Git](https://git-scm.com).
+
+1. In a terminal:
+
+   ```sh
+   git clone https://github.com/chenhunghan/ptt-mcp-app
+   cd ptt-mcp-app
+   npm ci
+   npm run build:local
+   node dist/local/index.js setup
+   ```
+
+   A page opens in your browser. Choose a PIN, then log in to PTT. To change something later, run the last line again and enter your PIN.
+2. Add the server to your assistant, with the folder where you put it. In Claude Code: `claude mcp add ptt -- node <folder>/ptt-mcp-app/dist/local/index.js`. In Claude Desktop and most others, add this to the file with your MCP servers (Claude Desktop: *Settings → Developer → Edit Config*):
 
    ```json
-   { "mcpServers": { "ptt": { "command": "npx", "args": ["-y", "ptt-mcp-app"] } } }
+   { "mcpServers": { "ptt": { "command": "node", "args": ["<folder>/ptt-mcp-app/dist/local/index.js"] } } }
    ```
 
 3. Restart your assistant and ask: *"What's popular on Gossiping today?"*
 
 Never type your PIN or your PTT password into a chat. They go only on the page that `setup` opens.
 
-`npx -y ptt-mcp-app reset` forgets the PIN, the login and everything else. Use it when you forgot the PIN, then run `setup` again.
+`node dist/local/index.js reset` forgets the PIN, the login and everything else. Use it when you forgot the PIN, then run `setup` again.
 
 Good to know:
 
 - **It runs in the background.** Your first assistant starts one small server for all of them, so that they share one connection to PTT. It ends 15 minutes after the last one closed.
 - **Everything is kept in the folder `.ptt-mcp-app`** in your home folder. The password is encrypted, but its key and the PIN are in the same folder. Whoever can read your files can use them, and that includes an assistant you allow to run commands.
-- **Updates come by themselves.** `npx` gets the newest release when your assistant starts it. It takes over once you've restarted every assistant that uses the server. To stay on one version, write it out: `ptt-mcp-app@<version>`.
+- **To update**, run `git pull`, `npm ci` and `npm run build:local` in its folder, then restart every assistant that uses the server.
 - **Nobody has tried it on Windows yet.**
 
 ## On Cloudflare
@@ -88,15 +117,16 @@ Never type your PIN or your PTT password into a chat. They go only on your serve
 
 Your copy checks for a new release of this repository every day, and Cloudflare redeploys your server when there is one. Your PIN, PTT login and connected assistants stay. To update right away: your copy on GitHub → *Actions* → **Update ptt-mcp-app** → *Run workflow*.
 
-This means whoever controls this repository can change the code that uses your PTT account, here and on your own computer. Turn updates on only if you trust it. Without them, your server stays as it is, also when PTT changes something and it stops working.
+This means whoever controls this repository can change the code that uses your PTT account. Turn updates on only if you trust it. Without them, your server stays as it is, also when PTT changes something and it stops working.
 
 ## How it looks after your account
 
-PTT locks accounts that sign in by program too often, for days, and trying again meanwhile can make it longer. So this server:
+This server:
 
 - keeps one connection for all your assistants, does one thing at a time, and stays signed in for 5 minutes after the last use;
+- turns at most about three pages a second, does at most 300 things an hour, and nothing on its own: only when an assistant asks;
 - signs in at most 6 times an hour and 20 times a day, and counts each time before it happens;
-- never tries again by itself after a wrong password or a lock. It keeps how long PTT said to wait, tells you, and leaves PTT alone until then;
+- never tries again by itself after a wrong password or a lock. It keeps how long PTT said to wait, tells you, and leaves PTT alone until then. When PTT ends a connection in the middle of something, it waits too;
 - leaves your phone and browser signed in. It ends your other connections only when you press the button for that;
 - sends a comment, post or mail once. If the connection breaks before PTT confirms it, it says that nobody knows, and how to check;
 - keeps an unfinished post it finds among your drafts, and leaves PTT's record of failed logins for you to see.
