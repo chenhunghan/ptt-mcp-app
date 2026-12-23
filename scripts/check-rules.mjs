@@ -43,7 +43,7 @@ const RULES = [
 
   ["writes: unknown isn't failed", "src/ptt/notice.ts", `throw new PttError("result_unknown"`, `throw new PttError("connection_lost"`, "ptt/writing", "is reported as unknown, and sent once (dropAfter)"],
   ["writes: sent once", "src/ptt/notice.ts", `return await session.step(keys, expected, { plain });`, `return await session.step(keys, expected, { plain }).catch(() => session.step(keys, expected, { plain }));`, "ptt/writing", "is reported as unknown, and sent once (silentAfter)"],
-  ["writes: not repeated by the server", "src/account.ts", `        return this.explain(err, WRITES.has(name));`, `        if (WRITES.has(name)) await this.tasks[name]({ session: this.session!, me: "" }, input).catch(() => undefined);\n        return this.explain(err, WRITES.has(name));`, "server/account", "isn't repeated when nobody knows whether it went through"],
+  ["writes: not repeated by the server", "src/account.ts", `        const locked = err instanceof NotNow`, `        if (WRITES.has(name)) await this.tasks[name]({ session: this.session!, me: "" }, input).catch(() => undefined);\n        const locked = err instanceof NotNow`, "server/account", "isn't repeated when nobody knows whether it went through"],
   ["writes: a deleted mail is the right one", "src/ptt/mail.ts", `if (!title.trim() || !(sameTitle(mail.title`, `if (false && !(sameTitle(mail.title`, "server/tools", "sends a mail, and deletes one only under its title"],
   ["writes: never by a number that moves", "src/post-ref.ts", `if ("aid" in ref) return ref;`, `if (ref) return ref as never;`, "server/words", "turns away what isn't one, and a number where something is changed"],
 
