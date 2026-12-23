@@ -83,11 +83,8 @@ describe("one connection", () => {
     expect(it.ptt.connections).toBe(2);
 
     await pass(2 * MINUTE);
-    it.ptt.silent = true;
-    const used = it.account.run("sendMail", { to: "friend", title: "t", text: "x" });
-    await pass(6000);
-    it.ptt.silent = false;
-    expect(await soon(used)).toEqual({ ok: true, data: null });
+    it.ptt.silence();
+    expect(await soon(it.account.run("sendMail", { to: "friend", title: "t", text: "x" }))).toEqual({ ok: true, data: null });
     // Found out before anything was written
     expect([it.ptt.connections, it.atWork.writes]).toEqual([3, 1]);
   });
