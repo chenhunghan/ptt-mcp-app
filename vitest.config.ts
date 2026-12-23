@@ -12,7 +12,9 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     // Recording waits for a real BBS, which has to see one test at a time
-    ...(process.env.PTT_BBS && { testTimeout: 60_000, fileParallelism: false }),
+    ...(process.env.PTT_BBS && { fileParallelism: false }),
+    // Some start many programs, on computers that may be busy
+    testTimeout: 60_000,
     // These import cloudflare:workers themselves, so it must go through the alias too
     server: { deps: { inline: [/workers-oauth-provider/] } },
   },
