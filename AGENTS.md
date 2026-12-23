@@ -68,7 +68,8 @@ container delete --force ptt-bbs
 
 - Seen on PTT's own software, at commit `fd66b210` of pttbbs: everything the tools do.
 - From PTT's source, PyPtt and what users of PTT apps reported, not seen: the lock pages, maintenance, a suspended account. PTT's published source doesn't have the detection of robots.
-- Never tried: ptt.cc itself, a real deployment, whether PTT lets Workers in, how long Cloudflare keeps a Durable Object with an open outgoing WebSocket, Windows. Move something up only when it was observed.
+- Seen by the owner, December 2026: a deployment made with the button, which PTT lets in.
+- Not known: how the real site words its locks, how long Cloudflare keeps a Durable Object with an open outgoing WebSocket, Windows. Move something up only when it was observed.
 - From PyPtt and other PTT apps, not seen: PTT answers 404 to its WebSocket address with a slash at the end, and takes only `https://term.ptt.cc` as the `Origin`. The `User-Agent` says who we are: keep it.
 
 Left out for now: sending P coins, changing the password, moderating, instant messages. Each would be a function in `src/ptt/`, a task and a tool.
