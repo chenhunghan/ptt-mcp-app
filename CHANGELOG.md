@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.1.1...ptt-mcp-app-v0.2.0) (2026-12-23)
+
+
+### Features
+
+* say on a pressed button that its answer is on its way ([#6](https://github.com/chenhunghan/ptt-mcp-app/issues/6)) ([792b90c](https://github.com/chenhunghan/ptt-mcp-app/commit/792b90c12d2d90f9be98368bb9c6fbd18eb119e1))
+
+
+### Bug Fixes
+
+* tell Muse that /token also refreshes access ([792b90c](https://github.com/chenhunghan/ptt-mcp-app/commit/792b90c12d2d90f9be98368bb9c6fbd18eb119e1))
+
 ## [0.1.1](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.1.0...ptt-mcp-app-v0.1.1) (2026-12-23)
 
 
