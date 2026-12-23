@@ -1,6 +1,6 @@
 {
   "name": "ptt-mcp-app",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "批踢踢 (PTT) for any AI assistant, as an MCP server on your own computer or your own Cloudflare Worker. Includes a TypeScript rewrite of PyPtt. Unofficial, not affiliated with PTT.",
   "keywords": [
     "mcp",
