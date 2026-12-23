@@ -30,8 +30,6 @@ export class Imitation {
   hangsUpWith: string | undefined;
   /** Nobody gets a connection. */
   down = false;
-  /** Nobody gets an answer any more, on connections that stay open. */
-  silent = false;
   /** Recordings to go on with after a sign-in, each for one. Without one, it answers what's in `knows`, in any order, and shows the main menu for the rest. */
   conversations: string[] = [];
   knows = "server/person";
@@ -45,6 +43,7 @@ export class Imitation {
   answers: string[] = [];
   goodbyes = 0;
   private live = new Set<() => void>();
+  private dead = new Set<() => void>();
 
   get open(): number {
     return this.live.size;
@@ -55,10 +54,15 @@ export class Imitation {
     for (const end of this.live) end();
   }
 
+  /** The connections there are now stay open, and get no answer any more. A new one does. */
+  silence(): void {
+    for (const line of this.live) this.dead.add(line);
+  }
+
   connect: Connect = async (events) => {
     if (this.down) throw new ConnectionLost();
     this.connections++;
-    return new Line(this, events, this.live).transport;
+    return new Line(this, events, this.live, this.dead).transport;
   };
 }
 
@@ -67,6 +71,7 @@ class Line {
   private readonly ptt: Imitation;
   private readonly events: TransportEvents;
   private readonly live: Set<() => void>;
+  private readonly dead: Set<() => void>;
   private stage: "id" | "password" | "code" | "others" | "menu" = "id";
   private playing: Transport | undefined;
   private typed = "";
@@ -76,16 +81,17 @@ class Line {
     if (this.live.delete(this.end)) setImmediate(() => this.events.closed());
   };
 
-  constructor(ptt: Imitation, events: TransportEvents, live: Set<() => void>) {
+  constructor(ptt: Imitation, events: TransportEvents, live: Set<() => void>, dead: Set<() => void>) {
     this.ptt = ptt;
     this.events = events;
     this.live = live;
+    this.dead = dead;
     live.add(this.end);
     this.show(page("login/rows-100", 0));
     this.transport = {
       send: (bytes) => {
         // The size of the window
-        if (bytes[0] === 0xff || ptt.silent || !live.has(this.end)) return;
+        if (bytes[0] === 0xff || dead.has(this.end) || !live.has(this.end)) return;
         if (this.playing) return this.playing.send(bytes);
         this.typed += latin1(bytes);
         this.answer();
@@ -95,7 +101,7 @@ class Line {
   }
 
   private show(turn: Turn): void {
-    if ("screen" in turn) setImmediate(() => this.live.has(this.end) && !this.ptt.silent && this.events.message(new Uint8Array(Buffer.from(turn.screen, "base64"))));
+    if ("screen" in turn) setImmediate(() => this.live.has(this.end) && !this.dead.has(this.end) && this.events.message(new Uint8Array(Buffer.from(turn.screen, "base64"))));
   }
 
   private line(): string | undefined {
