@@ -51,7 +51,8 @@ describe("the deployed server, against the imitation of PTT", { timeout: 60_000 
 
   it("goes on after a restart with what it stored, and still knows about a lock", async () => {
     await worker.restart();
-    expect((await call("ptt_mails")).error).toBe(true);
+    // Also after a wrong new password, the login that worked before goes on
+    expect(await call("ptt_mails")).toEqual({ error: false, text: expect.stringMatching(/^\d+ mails\. The mailbox holds/) });
     worker.ptt.refusal = "因 DDoS/BOT 偵測，暫停登入 48 小時";
     worker.ptt.drop();
     await owner.submit("/setup", { action: "pin", pin: PIN });

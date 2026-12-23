@@ -7,6 +7,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
+import { encode } from "../../src/ptt/big5uao.ts";
 import { ConnectionLost } from "../../src/ptt/errors.ts";
 import type { Connect, Transport, TransportEvents } from "../../src/ptt/transport.ts";
 import { follow, readRecording, type Turn } from "./ptt.ts";
@@ -25,6 +26,8 @@ export class Imitation {
   others: "none" | "some" | "too many" = "none";
   /** Shown after the password, whatever it is, before the connection ends */
   refusal: string | undefined;
+  /** Shown at the next keys after the sign-in, before the connection ends */
+  hangsUpWith: string | undefined;
   /** Nobody gets a connection. */
   down = false;
   /** Nobody gets an answer any more, on connections that stay open. */
@@ -167,6 +170,7 @@ class Line {
       return this.end();
     }
     if (!this.typed.endsWith("\f")) return;
+    if (this.ptt.hangsUpWith !== undefined) return this.refuse({ screen: Buffer.from(encode(`\x1b[H\x1b[2J${this.ptt.hangsUpWith}`)).toString("base64") });
     const { turns } = readRecording(this.ptt.knows);
     const known = turns[turns.findIndex((turn) => "keys" in turn && turn.keys === this.typed) + 1];
     this.typed = "";

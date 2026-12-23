@@ -39,12 +39,14 @@ export async function showsWelcome(connect: Connect): Promise<boolean> {
   }
 }
 
+/** The page of a locked account. Its words have changed several times since August 2026. */
+const LOCKED = /\[PTT (?:DDoS\/BOT|Anti-Bot)|因[^\n]*暫停登入|暫時禁止登入/;
+/** Text that PTT shows page by page, which may only talk about a lock */
+const READING = /瀏覽 第 \d+\/\d+ 頁|目前顯示: 第/;
+
 /** Pages that end a sign-in. The order matters: a page can hold more than one of these. */
-const REFUSALS: [Match, () => PttError][] = [
-  [
-    /DDoS\/BOT\s*偵測|暫停登入/,
-    () => new PttError("account_locked", "PTT locked this account for a while because of too many automatic sign-ins. Trying again before that makes it longer."),
-  ],
+const REFUSALS: [RegExp, () => PttError][] = [
+  [LOCKED, () => new PttError("account_locked", "PTT locked this account for a while. Trying again before that makes it longer.")],
   [/帳號暫時鎖定/, () => new PttError("account_locked", "PTT locked this account for a while after too many wrong passwords", HOUR)],
   [/密碼不對|無此帳號/, () => new PttError("wrong_password", "PTT says the user name or password is wrong")],
   [/請重新輸入。/, () => new PttError("wrong_password", "PTT doesn't accept this user name")],
@@ -62,7 +64,7 @@ const REFUSALS: [Match, () => PttError][] = [
 const TWO_FACTOR = /請輸入兩(階段|步驟)(\(2FA\))?驗證碼/;
 
 const AFTER_PASSWORD = {
-  refused: (screen) => REFUSALS.some(([match]) => (match as RegExp).test(screen.toString())),
+  refused: (screen) => REFUSALS.some(([match]) => match.test(screen.toString())),
   wrongCode: "驗證碼錯誤",
   twoFactor: TWO_FACTOR,
   tooOften: "登入太頻繁",
@@ -107,7 +109,11 @@ async function enter(session: Session, secret: string, endOtherSessions: boolean
   // The page before asks for the code too, and may still be there
   const { twoFactor, ...others } = AFTER_PASSWORD;
   // What takes the password isn't PTT's main program yet, and would take the redraw key as input
-  let found = await session.step<string>(secret, isCode ? others : { ...others, twoFactor }, { plain: true });
+  let found = await session.step<string>(secret, isCode ? others : { ...others, twoFactor }, { plain: true }).catch((error: unknown) => {
+    if (!(error instanceof PttError) || error.code !== "connection_lost") throw error;
+    // It may be a way to turn the account away that isn't known here
+    throw new PttError("connection_lost", "PTT ended the connection right after the password", HOUR);
+  });
   let slot = 0;
   const answer = async (keys: string) => {
     // Never without waiting for the redraw: a question still on the screen
@@ -116,6 +122,7 @@ async function enter(session: Session, secret: string, endOtherSessions: boolean
   };
   // Each page of news needs a key: a limit, so that an unknown one can't keep this going
   for (let pages = 0; pages < 30; pages++) {
+    if (found === "refused" && READING.test(session.text)) found = "pages";
     switch (found) {
       case "menu":
         session.signedIn();
@@ -170,11 +177,16 @@ async function enter(session: Session, secret: string, endOtherSessions: boolean
 
 function refusal(session: Session): PttError {
   const text = session.text;
-  const [, error] = REFUSALS.find(([match]) => (match as RegExp).test(text))!;
+  const [, error] = REFUSALS.find(([match]) => match.test(text))!;
   const refused = error();
-  const hours = /暫停登入\s*(\d+)\s*小時/.exec(text);
+  const hours = /(?:暫停登入|約|最多)\s*(\d+)\s*小時/.exec(text);
   if (refused.code !== "account_locked") return refused;
   return new PttError("account_locked", refused.message, hours ? Number(hours[1]) * HOUR : (refused.wait ?? 24 * HOUR));
+}
+
+/** Whether PTT ended a session that was in use with a lock: it also watches how fast pages are turned. */
+export function lockedOut(session: Session): PttError | undefined {
+  return !session.open && LOCKED.test(session.text) && !READING.test(session.text) ? refusal(session) : undefined;
 }
 
 /** Leaves politely, so that PTT doesn't keep the session around. */

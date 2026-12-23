@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { login, logout, submitTwoFactor } from "../../src/ptt/login.ts";
-import { KEY } from "../../src/ptt/session.ts";
+import { KEY, Session } from "../../src/ptt/session.ts";
 import { type Ptt, RECORDING, ptt, scripted } from "../support/ptt.ts";
 import { before, open, signedIn } from "../support/session.ts";
 
@@ -106,6 +106,18 @@ describe("two-step sign-in", () => {
   });
 });
 
+describe("the pace", () => {
+  it("isn't faster than a person's, also with no answer to wait for", async () => {
+    const from = scripted("請輸入代號: ", "請輸入您的密碼: ", "\x1b[H\x1b[J【 主功能表 】\r\n(G)oodbye 離開，再見 …", ...Array.from({ length: 3 }, () => "\x1b[H\x1b[J"));
+    const session = new Session(from.connect, { settle: 1 });
+    await session.start();
+    await login(session, reader);
+    const began = Date.now();
+    for (let i = 0; i < 3; i++) await session.step("", { any: () => true });
+    expect(Date.now() - began).toBeGreaterThanOrEqual(850);
+  });
+});
+
 describe("a PTT that turns the account away", () => {
   const welcome = "\x1b[H\x1b[J歡迎光臨\r\n請輸入代號，或以 guest 參觀，或以 new 註冊: ";
   const password = "\r\n請輸入您的密碼: ";
@@ -117,9 +129,24 @@ describe("a PTT that turns the account away", () => {
     expect(from.connections).toBe(1);
   });
 
+  // As users of PTT apps reported them since August 2026
+  it.each([
+    ["[PTT DDoS/BOT 偵測系統]\r\n此帳號因疑似不當連續登入行為，已被暫時禁止登入\r\n無任何登入行為之後最多 12 小時後會恢復", 12],
+    ["[PTT Anti-Bot] 帳號 reader 的使用行為異常（例如大量自動操作），約 85 小時後恢復。", 85],
+    ["帳號 reader 已被暫時禁止登入", 24],
+  ])("knows the lock %j", async (text, hours) => {
+    await expect(signIn(scripted(welcome, password, `\x1b[H\x1b[J${text}`, null))).rejects.toMatchObject({ code: "account_locked", wait: hours * 3_600_000 });
+  });
+
+  it("isn't one that only writes about locks after the sign-in", async () => {
+    const from = scripted(welcome, password, "\x1b[H\x1b[J[公告] [PTT DDoS/BOT 偵測系統] 的說明\r\n  瀏覽 第 1/1 頁 (100%)", "\x1b[H\x1b[J【 主功能表 】\r\n(G)oodbye 離開，再見 …");
+    expect(await signIn(from)).toMatchObject({ otherSessions: false });
+    expect(from.sent()).toBe("reader\rtest1234\r \f");
+  });
+
   it("reads the last page, also when PTT hangs up at once", async () => {
     await expect(signIn(scripted(welcome, password, "\x1b[H\x1b[J帳號 reader 因不當登入行為，暫停登入 24 小時後恢復", null))).rejects.toMatchObject({ code: "account_locked", wait: 24 * 3_600_000 });
-    await expect(signIn(scripted(welcome, password, "\x1b[H\x1b[J再見", null))).rejects.toEqual(refusal("connection_lost"));
+    await expect(signIn(scripted(welcome, password, "\x1b[H\x1b[J再見", null))).rejects.toMatchObject({ code: "connection_lost", wait: 3_600_000 });
   });
 
   it.each([

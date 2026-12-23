@@ -30,6 +30,7 @@ export async function sendOnce<Name extends string>(
   expected: Record<Name, Match>,
   plain = false,
 ): Promise<Name> {
+  await session.pause();
   if (!session.open) throw new ConnectionLost();
   try {
     return await session.step(keys, expected, { plain });

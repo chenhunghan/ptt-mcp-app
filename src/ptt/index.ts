@@ -1,6 +1,7 @@
 /**
  * PTT in TypeScript: a rewrite of PyPtt (https://github.com/PyPtt/PyPtt) that
- * runs on Node and on Cloudflare Workers.
+ * runs on Node and on Cloudflare Workers. Rewritten in December 2026, under
+ * PyPtt's licence, LGPL-3.0: see LICENSE and THIRD_PARTY_NOTICES.md.
  *
  *   const session = new Session(fromNode());
  *   await session.start();
@@ -15,7 +16,7 @@ export * from "./board.ts";
 export { comment } from "./comment.ts";
 export { ConnectionLost, PttError, type PttErrorCode } from "./errors.ts";
 export * from "./list.ts";
-export { type LoginOptions, type LoginResult, login, logout, showsWelcome, submitTwoFactor, toMainMenu } from "./login.ts";
+export { type LoginOptions, type LoginResult, lockedOut, login, logout, showsWelcome, submitTwoFactor, toMainMenu } from "./login.ts";
 export { type Mail, type Mailbox, type MailEntry, deleteMail, listMails, readMail, sendMail } from "./mail.ts";
 export { type Comment, type Post, readPost } from "./read.ts";
 export { Session, type SessionOptions } from "./session.ts";

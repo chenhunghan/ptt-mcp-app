@@ -8,7 +8,7 @@
  *   the time is over or the person says so.
  */
 import { type Sealer, UnsealError } from "./crypto.ts";
-import { type Connect, type LoginResult, PttError, type PttErrorCode, Session, login as signIn, logout, showsWelcome, submitTwoFactor } from "./ptt/index.ts";
+import { type Connect, ConnectionLost, type LoginResult, PttError, type PttErrorCode, Session, lockedOut, login as signIn, logout, showsWelcome, submitTwoFactor } from "./ptt/index.ts";
 import { type TaskAnswers, type TaskInputs, type TaskName, type Tasks, WRITES } from "./tasks.ts";
 import type { Vault, VaultStorage } from "./vault.ts";
 
@@ -96,6 +96,8 @@ export interface AccountOptions {
   connect: Connect;
   tasks: Tasks;
   now?: () => number;
+  /** Only for tests, which don't have to wait for PTT's sake */
+  pace?: number;
 }
 
 export class PttAccount {
@@ -105,6 +107,7 @@ export class PttAccount {
   private readonly connect: Connect;
   private readonly tasks: Tasks;
   private readonly now: () => number;
+  private readonly pace: number | undefined;
   private session: Session | null = null;
   private signedInAs = "";
   private idleMs = IDLE.usual;
@@ -113,13 +116,14 @@ export class PttAccount {
   private queue: Promise<unknown> = Promise.resolve();
   private saving: { login: string; saved: Promise<Saved>; until: number } | null = null;
 
-  constructor({ storage, vault, sealer, connect, tasks, now = Date.now }: AccountOptions) {
+  constructor({ storage, vault, sealer, connect, tasks, now = Date.now, pace }: AccountOptions) {
     this.storage = storage;
     this.vault = vault;
     this.sealer = sealer;
     this.connect = connect;
     this.tasks = tasks;
     this.now = now;
+    this.pace = pace;
   }
 
   /** PTT is one screen: whatever happens on it happens alone. */
@@ -142,12 +146,30 @@ export class PttAccount {
           session.deadline = Infinity;
         }
       } catch (err) {
-        return this.explain(err, WRITES.has(name));
+        const locked = err instanceof NotNow ? undefined : await this.ended();
+        return this.explain(locked && (err as PttError).code !== "result_unknown" ? locked : err, WRITES.has(name));
       } finally {
         this.lastUsed = this.now();
         this.rest();
       }
     });
+  }
+
+  /**
+   * After PTT ended the connection while it was used. That can mean that it
+   * takes this server for a robot, so there's a pause before the next sign-in.
+   */
+  private async ended(): Promise<PttError | undefined> {
+    if (!this.session || this.session.open) return undefined;
+    const locked = lockedOut(this.session);
+    await this.leaveAlone(locked ?? new ConnectionLost());
+    return locked;
+  }
+
+  private async leaveAlone(err: PttError): Promise<void> {
+    if (!(err.code in HOLDS)) return;
+    const wait = err.wait ?? HOLDS[err.code];
+    await this.storage.put("hold", { code: err.code, since: this.now(), ...(wait !== undefined && { until: this.now() + wait }) } satisfies Hold);
   }
 
   private explain(err: unknown, write: boolean): Refused {
@@ -158,7 +180,7 @@ export class PttAccount {
     }
     // Where the screen isn't known, nothing more may be typed into it
     if (["connection_lost", "no_answer", "unexpected_screen", "result_unknown"].includes(err.code)) this.drop();
-    const nothingSent = write && ["connection_lost", "no_answer", "unexpected_screen"].includes(err.code) ? " Nothing was sent." : "";
+    const nothingSent = write && ["connection_lost", "no_answer", "unexpected_screen", "account_locked"].includes(err.code) ? " Nothing was sent." : "";
     const template = (err as { template?: string }).template;
     return { ok: false, code: err.code, message: `${err.message.replace(/([^.!?)"”。！？])$/, "$1.")}${nothingSent}`, ...(err.wait !== undefined && { waitMs: err.wait }), ...(template && { template }) };
   }
@@ -168,6 +190,8 @@ export class PttAccount {
     clearTimeout(this.idle);
     if (this.session?.open && this.now() - this.lastUsed > DOUBTFUL_MS && !(await this.session.answers(5_000))) this.drop();
     if (this.session?.open) return this.session;
+    const locked = this.session && lockedOut(this.session);
+    if (locked) await this.leaveAlone(locked);
     this.drop();
     const stored = await this.open<StoredLogin>("login");
     if (!stored) throw new NotNow({ code: "no_login", message: "No PTT account is set up on this server yet." });
@@ -180,7 +204,7 @@ export class PttAccount {
     // Counted before, so that tries that end in an error count as well
     const room = await this.vault.rateLimits([SIGN_INS.hour, SIGN_INS.day]);
     if (!room.ok) throw new NotNow({ code: "limited", message: `This server signs in to PTT at most ${room.full!.limit} times ${room.full === SIGN_INS.hour ? "an hour" : "a day"}, because PTT locks accounts that do it too often.`, waitMs: room.retryAfterMs });
-    const session = new Session(this.connect);
+    const session = new Session(this.connect, { pace: this.pace });
     try {
       await session.start();
       const endOtherSessions = o.endOtherSessions ?? false;
@@ -197,10 +221,7 @@ export class PttAccount {
       return session;
     } catch (err) {
       session.close();
-      if (err instanceof PttError && err.code in HOLDS) {
-        const wait = err.wait ?? HOLDS[err.code];
-        await this.storage.put("hold", { code: err.code, since: this.now(), ...(wait !== undefined && { until: this.now() + wait }) } satisfies Hold);
-      }
+      if (err instanceof PttError) await this.leaveAlone(err);
       throw err;
     }
   }
@@ -348,9 +369,10 @@ const HOLD_MESSAGES: Partial<Record<PttErrorCode, string>> = {
   account_suspended: "PTT suspended this account.",
   account_incomplete: "PTT wants something from this account that only the person can do, on PTT itself.",
   mailbox_full: "The mailbox on PTT is full. PTT lets nobody in until mails are deleted there.",
-  account_locked: "PTT locked this account for a while because of too many sign-ins. This server doesn't try before it's over: that would make it longer.",
+  account_locked: "PTT locked this account for a while. This server doesn't try before it's over: that would make it longer.",
   too_many_logins: "PTT says this account signs in too often. This server waits before it tries again.",
   too_many_connections: "The account is open in too many places, such as PTT apps, and this server doesn't end them by itself.",
+  connection_lost: "The connection to PTT broke off. This server waits a little before it signs in again.",
   overloaded: "PTT was too busy to let anyone in. This server waits a little before it tries again.",
   maintenance: "PTT is under maintenance. This server waits before it tries again.",
 };

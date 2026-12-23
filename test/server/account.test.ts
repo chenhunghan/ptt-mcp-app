@@ -288,6 +288,38 @@ describe("what's written", () => {
   });
 });
 
+describe("a PTT that hangs up while it's used", () => {
+  const user = { id: "friend" };
+
+  it("is left alone for a while, whatever the reason", async () => {
+    const it = await loggedIn();
+    it.ptt.hangsUpWith = "";
+    expect(await it.use()).toMatchObject({ ok: false, code: "connection_lost" });
+    it.ptt.hangsUpWith = undefined;
+    expect(await soon(it.account.run("user", user))).toMatchObject({ ok: false, code: "connection_lost", message: expect.stringContaining("broke off"), waitMs: expect.any(Number) });
+    expect(it.ptt.connections).toBe(1);
+    await pass(2 * MINUTE);
+    expect((await it.use()).ok).toBe(true);
+    expect(it.ptt.connections).toBe(2);
+  });
+
+  it("can have locked the account for turning pages too fast", async () => {
+    const it = await loggedIn();
+    it.ptt.hangsUpWith = "[PTT DDoS/BOT 偵測系統] 帳號 reader 已被暫時禁止登入\r\n無任何登入行為之後最多 12 小時後會恢復";
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked", waitMs: 12 * HOUR });
+    it.restart();
+    await pass(11 * HOUR);
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.connections).toBe(1);
+  });
+
+  it("can only have shown a post about locks", async () => {
+    const it = await loggedIn();
+    it.ptt.hangsUpWith = "[PTT DDoS/BOT 偵測系統] 暫停登入 159 小時\r\n  瀏覽 第 1/1 頁 (100%)";
+    expect(await it.use()).toMatchObject({ ok: false, code: "connection_lost" });
+  });
+});
+
 describe("the check whether PTT lets this server in", () => {
   it("types nothing, and can't be repeated often", async () => {
     const it = setUp();

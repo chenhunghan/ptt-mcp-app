@@ -6,8 +6,8 @@ import { type PlayOptions, type Ptt, RECORDING, bbs, ptt } from "./ptt.ts";
 export const PASSWORDS: Record<string, string> = { reader: "test1234", friend: "test5678", newcomer: "test1234", stranger: "test1234", moderator: "test1234" };
 
 export async function open(from: Ptt, options: SessionOptions = {}): Promise<Session> {
-  // A recording never makes a pause, so none is needed to know that a page is complete
-  const session = new Session(from.connect, { ...(!RECORDING && { settle: 20 }), ...options });
+  // A recording never makes a pause, so none is needed to know that a page is complete, and takes keys as fast as they come
+  const session = new Session(from.connect, { ...(!RECORDING && { settle: 20, pace: 0 }), ...options });
   onTestFinished(() => session.close());
   await session.start();
   return session;

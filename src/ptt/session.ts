@@ -35,12 +35,17 @@ export type SessionOptions = {
   timeout?: number;
   /** How long PTT has to be quiet before a page counts as complete, when nothing else tells. */
   settle?: number;
+  /** The least time from one round of keys to the next. */
+  pace?: number | undefined;
 };
 
 // PTT accepts 24 to 100 rows. More rows mean fewer questions for the same text.
 const ROWS = 100;
 const TIMEOUT = 20_000;
 const SETTLE = 250;
+// PTT takes who turns pages too fast for a robot, and may lock the account.
+// It doesn't say how fast that is: this is about a person's speed.
+const PACE = 300;
 const ASK_AGAIN = 4_000;
 
 /**
@@ -63,6 +68,8 @@ export class Session {
   private wake: () => void = () => {};
   private readonly timeout: number;
   private readonly settle: number;
+  private readonly pace: number;
+  private typedAt = -Infinity;
 
   constructor(connect: Connect, options: SessionOptions = {}) {
     this.connect = connect;
@@ -70,6 +77,7 @@ export class Session {
     this.other = new Screen(this.screen.rows, this.screen.encoding === "utf-8" ? "big5-uao" : "utf-8");
     this.timeout = options.timeout ?? TIMEOUT;
     this.settle = options.settle ?? SETTLE;
+    this.pace = options.pace ?? PACE;
   }
 
   get open(): boolean {
@@ -98,16 +106,26 @@ export class Session {
     this.wake();
   }
 
+  /** Waits until it isn't too soon for the next keys. */
+  async pause(): Promise<void> {
+    const rest = this.typedAt + this.pace - Date.now();
+    if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest));
+  }
+
   /**
    * Sends keys and waits until one of the expected screens is there. Says which,
    * the first in the list when several match.
    */
   async step<Name extends string>(keys: string, expected: Record<Name, Match>, options: StepOptions = {}): Promise<Name> {
     const { transport, screen } = this;
+    const typed = options.plain ? keys : keys + KEY.redraw;
+    if (typed) await this.pause();
     if (!transport || this.lost) throw new ConnectionLost();
     const { clears, redraws } = screen;
-    const typed = options.plain ? keys : keys + KEY.redraw;
-    if (typed) transport.send(this.bytes(typed));
+    if (typed) {
+      transport.send(this.bytes(typed));
+      this.typedAt = Date.now();
+    }
 
     const deadline = Math.min(this.deadline, Date.now() + (options.timeout ?? this.timeout));
     let heard = Date.now();

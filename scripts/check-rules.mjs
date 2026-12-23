@@ -30,6 +30,12 @@ const RULES = [
   ["a wrong password isn't sent again", "src/account.ts", `  wrong_password: undefined,\n  needs`, `  needs`, "server/account", "never sends a refused password again by itself"],
   ["a code is the person's to give", "src/account.ts", `  needs_two_factor: undefined,\n  wrong_two`, `  wrong_two`, "server/account", "waits for the person's code, and then stays longer"],
 
+  ["a lock: in all its words", "src/ptt/login.ts", `|暫時禁止登入/;`, `/;`, "ptt/login", "knows the lock \"帳號 reader 已被暫時禁止登入\""],
+  ["a lock: while it's used", "src/account.ts", `const locked = err instanceof NotNow ? undefined : await this.ended();`, `const locked = undefined;`, "server/account", "can have locked the account for turning pages too fast"],
+  ["a pause after PTT hangs up", "src/account.ts", `await this.leaveAlone(locked ?? new ConnectionLost());`, `if (locked) await this.leaveAlone(locked);`, "server/account", "is left alone for a while, whatever the reason"],
+  ["a pause after PTT hangs up at the password", "src/ptt/login.ts", `right after the password", HOUR)`, `right after the password")`, "ptt/login", "reads the last page, also when PTT hangs up at once"],
+  ["no faster than a person", "src/ptt/session.ts", `if (typed) await this.pause();`, ``, "ptt/login", "isn't faster than a person's, also with no answer to wait for"],
+
   ["the person's other sessions stay", "src/ptt/login.ts", `(endOtherSessions ? "y" : "n")`, `"y"`, "ptt/login", "keeps the person's other sessions"],
   ["the person's other sessions stay: the server", "src/account.ts", `endOtherSessions = false): Promise<Saved> {\n    const same`, `endOtherSessions = true): Promise<Saved> {\n    const same`, "server/account", "leaves the person's other sessions alone"],
   ["the person's other sessions stay: later sign-ins", "src/account.ts", `const endOtherSessions = o.endOtherSessions ?? false;`, `const endOtherSessions = o.endOtherSessions ?? true;`, "server/account", "leaves the person's other sessions alone"],
