@@ -1,0 +1,24 @@
+/**
+ * PTT in TypeScript: a rewrite of PyPtt (https://github.com/PyPtt/PyPtt) that
+ * runs on Node and on Cloudflare Workers.
+ *
+ *   const session = new Session(fromNode());
+ *   await session.start();
+ *   await login(session, { id, password });
+ *   const { posts } = await listPosts(session, "Gossiping", { score: 50 });
+ *   await logout(session);
+ *
+ * One call at a time per session: each one moves the same screen.
+ */
+export * from "./aid.ts";
+export * from "./board.ts";
+export { comment } from "./comment.ts";
+export { ConnectionLost, PttError, type PttErrorCode } from "./errors.ts";
+export * from "./list.ts";
+export { type LoginOptions, type LoginResult, login, logout, submitTwoFactor, toMainMenu } from "./login.ts";
+export { type Mail, type Mailbox, type MailEntry, deleteMail, listMails, readMail, sendMail } from "./mail.ts";
+export { type Comment, type Post, readPost } from "./read.ts";
+export { Session, type SessionOptions } from "./session.ts";
+export { type Connect, type Transport, type TransportEvents, fromNode, fromWorker, PTT_ORIGIN, PTT_URL } from "./transport.ts";
+export { type User, getUser } from "./user.ts";
+export { type NewPost, type Written, TemplateNotFilled, deletePost, post, reply } from "./write.ts";

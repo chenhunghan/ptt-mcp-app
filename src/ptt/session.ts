@@ -1,0 +1,180 @@
+import { encode } from "./big5uao.ts";
+import { ConnectionLost, PttError } from "./errors.ts";
+import { type Encoding, Screen } from "./screen.ts";
+import { TelnetFilter, windowSize } from "./telnet.ts";
+import type { Connect, Transport } from "./transport.ts";
+
+export const KEY = {
+  enter: "\r",
+  space: " ",
+  up: "\x1bOA",
+  down: "\x1bOB",
+  right: "\x1bOC",
+  left: "\x1bOD",
+  /** Empties the field that is being typed in, and does nothing elsewhere. */
+  clearField: "\x19",
+  ctrlP: "\x10",
+  ctrlX: "\x18",
+  ctrlZ: "\x1a",
+  redraw: "\x0c",
+} as const;
+
+/** What to look for on the screen. */
+export type Match = string | RegExp | ((screen: Screen) => boolean);
+
+export type StepOptions = {
+  timeout?: number;
+  /** Without the key that makes PTT draw everything again, for screens that would take it as input. */
+  plain?: boolean;
+};
+
+export type SessionOptions = {
+  rows?: number;
+  encoding?: Encoding;
+  /** How long to wait for a screen that's expected. */
+  timeout?: number;
+  /** How long PTT has to be quiet before a page counts as complete, when nothing else tells. */
+  settle?: number;
+};
+
+// PTT accepts 24 to 100 rows. More rows mean fewer questions for the same text.
+const ROWS = 100;
+const TIMEOUT = 20_000;
+const SETTLE = 250;
+const ASK_AGAIN = 4_000;
+
+/**
+ * One conversation with PTT: send keys, wait for a screen that's expected.
+ *
+ * After the keys comes ^L, which makes PTT draw the whole screen again once it
+ * has handled everything before it. So a screen is only read when all of it is
+ * the answer to these keys, however slow the network is.
+ */
+export class Session {
+  readonly screen: Screen;
+  /** What arrives, read in the other encoding: during the sign-in PTT doesn't always use the one asked for. */
+  private other: Screen | undefined;
+  private readonly connect: Connect;
+  private readonly telnet = new TelnetFilter();
+  private transport?: Transport;
+  private lost = false;
+  private wake: () => void = () => {};
+  private readonly timeout: number;
+  private readonly settle: number;
+
+  constructor(connect: Connect, options: SessionOptions = {}) {
+    this.connect = connect;
+    this.screen = new Screen(options.rows ?? ROWS, options.encoding);
+    this.other = new Screen(this.screen.rows, this.screen.encoding === "utf-8" ? "big5-uao" : "utf-8");
+    this.timeout = options.timeout ?? TIMEOUT;
+    this.settle = options.settle ?? SETTLE;
+  }
+
+  get open(): boolean {
+    return this.transport !== undefined && !this.lost;
+  }
+
+  async start(): Promise<void> {
+    this.transport = await this.connect({
+      message: (bytes) => {
+        const text = this.telnet.text(bytes);
+        this.screen.feed(text);
+        this.other?.feed(text);
+        this.wake();
+      },
+      closed: () => {
+        this.lost = true;
+        this.wake();
+      },
+    });
+    this.transport.send(windowSize(80, this.screen.rows));
+  }
+
+  close(): void {
+    this.transport?.close();
+    this.lost = true;
+    this.wake();
+  }
+
+  /**
+   * Sends keys and waits until one of the expected screens is there. Says which,
+   * the first in the list when several match.
+   */
+  async step<Name extends string>(keys: string, expected: Record<Name, Match>, options: StepOptions = {}): Promise<Name> {
+    const { transport, screen } = this;
+    if (!transport || this.lost) throw new ConnectionLost();
+    const { clears, redraws } = screen;
+    const typed = options.plain ? keys : keys + KEY.redraw;
+    if (typed) transport.send(this.bytes(typed));
+
+    const deadline = Date.now() + (options.timeout ?? this.timeout);
+    let heard = Date.now();
+    let asked = Date.now();
+    let unknown = false;
+    for (;;) {
+      if ((options.plain || screen.clears > clears) && !screen.drawing) {
+        // Some pages have no last row to go by: then a pause has to tell
+        const complete = !options.plain && (screen.redraws > redraws || screen.finished);
+        if (complete || Date.now() - heard >= this.settle) {
+          const found = (Object.keys(expected) as Name[]).find((name) => [screen, this.other].some((page) => page && matches(page, expected[name])));
+          if (found) return found;
+          unknown = true;
+        }
+      }
+      if (this.lost) throw new ConnectionLost();
+      const now = Date.now();
+      if (now >= deadline) {
+        throw unknown
+          ? new PttError("unexpected_screen", `PTT showed a page this version doesn't know: ${summary(screen)}`)
+          : new PttError("no_answer", "PTT didn't answer in time");
+      }
+      // PTT forgets keys pressed while it was busy. This one only draws again.
+      if (!options.plain && now - heard >= ASK_AGAIN && now - asked >= ASK_AGAIN) {
+        transport.send(this.bytes(KEY.redraw));
+        asked = now;
+      }
+      const rest = this.settle - (now - heard);
+      const arrived = await this.next(Math.min(deadline - now, rest > 0 ? rest : ASK_AGAIN));
+      if (arrived) heard = Date.now();
+    }
+  }
+
+  /** Waits for the next message. False when the time was up first. */
+  private next(ms: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.wake = () => {};
+        resolve(false);
+      }, ms);
+      this.wake = () => {
+        clearTimeout(timer);
+        this.wake = () => {};
+        resolve(true);
+      };
+    });
+  }
+
+  get text(): string {
+    return [this.screen, this.other].join("\n");
+  }
+
+  /** The sign-in is over: from here on PTT keeps to the encoding asked for. */
+  signedIn(): void {
+    this.other = undefined;
+  }
+
+  private bytes(keys: string): Uint8Array {
+    return this.screen.encoding === "utf-8" ? new TextEncoder().encode(keys) : encode(keys);
+  }
+}
+
+export function matches(screen: Screen, match: Match): boolean {
+  if (typeof match === "function") return match(screen);
+  return typeof match === "string" ? screen.toString().includes(match) : match.test(screen.toString());
+}
+
+/** The last row with text says the most about a page. */
+function summary(screen: Screen): string {
+  const rows = screen.lines().filter((line) => line.trim());
+  return `"${(rows.at(-1) ?? "").trim().slice(0, 80)}"`;
+}
