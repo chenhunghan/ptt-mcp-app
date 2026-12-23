@@ -27,8 +27,14 @@ describe("the deployed server, against the imitation of PTT", { timeout: 60_000 
   it("lets an app in only through the PIN, and takes the PTT login on the way", async () => {
     expect((await fetch(`${worker.origin}/mcp`, { method: "POST" })).status).toBe(401);
     worker.ptt.conversations = ["server/everyday"];
-    app = await connectApp(worker.origin, owner, READER);
+    const connect = await connectApp(worker.origin, owner, READER);
+    app = await connect();
     expect((await app.listTools()).tools).toHaveLength(14);
+    // Newer apps say in a header what each request is, and the server checks it
+    const newer = await connect({ versionNegotiation: { mode: "auto" } });
+    expect(newer.getNegotiatedProtocolVersion()).toBe("2026-07-28");
+    expect((await newer.listTools()).tools).toHaveLength(14);
+    await newer.close();
     // A double click was one sign-in
     expect(worker.ptt.signIns).toHaveLength(1);
   });
