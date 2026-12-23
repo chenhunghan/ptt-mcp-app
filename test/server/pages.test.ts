@@ -24,9 +24,12 @@ describe.each(Object.entries(TEXTS) as [keyof typeof TEXTS, Text][])("the pages 
     const s = site(extra, language === "zh" ? "zh-TW,zh;q=0.9,en;q=0.8" : "en-GB,en;q=0.9,zh-TW;q=0.5");
     return { ...s, me: s.browser() };
   };
+  /** What a button says while it waits for PTT, by what its form asks for */
+  const waits: Record<string, string> = { login: t.loggingIn, code: t.loggingIn, others: t.loggingIn, forget: t.removing, check: t.checking };
   const seePage = async (res: Response, flow: string, step: string, o: Expected = {}) => {
     const html = await see(res, `${flow}, ${language}`, step, { names: ["Some", "app", "reader"], ...o });
     expect(html).toContain(`<html lang="${t.lang}">`);
+    for (const [form] of html.matchAll(/<form[^]*?<\/form>/g)) expect(/data-busy="([^"]+)"/.exec(form)?.[1], form).toBe(waits[hidden(form, "action")]);
     return html;
   };
 

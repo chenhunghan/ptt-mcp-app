@@ -39,6 +39,7 @@ The same Durable Object class, tools and pages as on Cloudflare; `src/local/` on
 - Every connected app can use every tool: no switch and no approval page. Descriptions say what others will see; the assistant asks the person.
 - Answers stay small: page or cut, and say what's left out.
 - Pages are for people who aren't technical: one question, about 15 words and never more than 40, what to do next in every error, details behind `ask()`. English and Taiwan's Chinese, with the right `lang`. They meet WCAG 2.2 AA and work with password managers: never `autocomplete="off"` on a PIN or password, and one button in a form that has one. `test/support/pages.ts` checks each page a test meets.
+- A pressed button says that its answer is on its way (`BUSY_SCRIPT` in `src/html.ts`, on every page with a form, allowed by its hash). One that waits for PTT has words of its own: `takesLong`. It's only for the eyes: every form works without scripts, and what keeps a double click from being two sign-ins is in `src/account.ts`.
 - That the PIN was right is never in a page, not even sealed: only in an HttpOnly cookie, for one path and, when connecting, for that one request.
 - On a deployed server, never rename the Durable Object class, its instances or its bindings: that loses the login.
 
@@ -48,6 +49,7 @@ The same Durable Object class, tools and pages as on Cloudflare; `src/local/` on
 
 - `test/ptt/`: the library, against recordings of PTT's own software (`test/recordings/`), and PyPtt's recordings of the real site (`test/fixtures/pyptt/`). A recording answers only the exact keys it was made with.
 - `test/server/`, `test/local/`: the account, tools, pages, Worker bundle (in Miniflare) and command, against `test/support/imitation.ts`. It shows the recordings' pages, chosen by what's typed. PTT's words for locks come from reports, not from a recording.
+- `test/browser/`: the pressed button in Chromium. `npm run test:browser`, not part of `npm test`; the first time after `npx playwright install chromium`.
 - `test/deploy/`: the update workflow, the merge of `wrangler.jsonc`, the release files.
 - Wait for a result, never for a fixed time.
 - `PAGES_OUT=<file> npx vitest run test/server/pages.test.ts` saves every page in both languages, to look at them all.
@@ -89,7 +91,7 @@ Left out for now: sending P coins, changing the password, moderating, instant me
 
 ## Working here
 
-- `npm run check`, `npm run lint`, `npm test`. The Worker: `.dev.vars` with `OWNER_PIN=…`, `npm run dev`, http://localhost:8787. The command: `npm run build:local`, then `PTT_DIR=<a new folder> node dist/local/index.js setup`. Don't log in to PTT there.
+- `npm run check`, `npm run lint`, `npm test`, `npm run test:browser`. The Worker: `.dev.vars` with `OWNER_PIN=…`, `npm run dev`, http://localhost:8787. The command: `npm run build:local`, then `PTT_DIR=<a new folder> node dist/local/index.js setup`. Don't log in to PTT there.
 - The command has to work on the oldest Node.js in `engines`, so CI runs `test/local` there too.
 - Dependencies are pinned exactly, at the latest versions, with a clean `npm audit`.
 - Comments: only a non-obvious why.

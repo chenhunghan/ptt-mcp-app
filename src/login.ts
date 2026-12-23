@@ -1,7 +1,7 @@
 /** "Log in to PTT" and what can come after it: the last step of connecting an assistant while no login works, and a question of its own in settings. */
 import type { LoginInfo, Refused, Saved } from "./account.ts";
 import { vaultOf, type Env } from "./env.ts";
-import { ask, escapeHtml, field, page } from "./html.ts";
+import { ask, escapeHtml, field, page, takesLong } from "./html.ts";
 import { reason, type Text } from "./text.ts";
 
 interface Step {
@@ -23,6 +23,8 @@ type BadInput = { ok: false; code: "bad_input"; message: string; field: "id" | "
 const error = (t: Text, refused: Step["refused"]) => refused && { status: 400, error: refused.code === "bad_input" ? refused.message : reason(t, refused.code, (refused as Refused).waitMs) };
 
 export const hiddenField = (name: string, value: string): string => `<input type="hidden" name="${name}" value="${escapeHtml(value)}">`;
+/** For every button that signs in to PTT */
+export const logsIn = (t: Text): string => takesLong(t.loggingIn, t.stillLoggingIn);
 export const step = (name: "login" | "code" | "others"): string => hiddenField("action", name);
 
 export function loginPage({ env, t, sent, refused, hidden, under = "", above, headers }: Step): Response {
@@ -43,7 +45,7 @@ export function loginPage({ env, t, sent, refused, hidden, under = "", above, he
       wrong: wrong === "id",
       attributes: `autocapitalize="none" spellcheck="false" maxlength="12"`,
     })}${field({ name: "password", label: t.login.password, type: "password", autocomplete: "current-password", wrong: wrong === "password" })}</div>
-<div class="end"><button class="go">${t.login.button}</button>${ask(t.login.safe, env.LOCAL ? t.login.safeHere : t.login.safeThere)}${ask(t.login.risk, t.login.riskAnswer)}${under}</div></form>`,
+<div class="end"><button class="go"${logsIn(t)}>${t.login.button}</button>${ask(t.login.safe, env.LOCAL ? t.login.safeHere : t.login.safeThere)}${ask(t.login.risk, t.login.riskAnswer)}${under}</div></form>`,
   });
 }
 
@@ -59,7 +61,7 @@ function codePage({ t, refused, hidden, under = "", above, headers }: Step): Res
     ...error(t, shown),
     body: `${shown ? "" : `<p>${t.code.why}</p>`}
 <form method="post">${hidden}${step("code")}<div class="fields">${field({ name: "code", label: t.code.label, autocomplete: "one-time-code", wrong: shown !== undefined, attributes: `inputmode="numeric" maxlength="12"` })}</div>
-<div class="end"><button class="go">${t.code.button}</button>${ask(t.code.question, t.code.answer)}${under}</div></form>`,
+<div class="end"><button class="go"${logsIn(t)}>${t.code.button}</button>${ask(t.code.question, t.code.answer)}${under}</div></form>`,
   });
 }
 
@@ -71,8 +73,8 @@ function othersPage({ t, hidden, under = "", above, headers }: Step): Response {
     ...(headers && { headers }),
     ...(above && { above }),
     body: `<p>${t.others.why}</p>
-<form method="post">${hidden}${step("others")}${hiddenField("end", "no")}<div class="end"><button class="go">${t.others.again}</button></div></form>
-<form method="post">${hidden}${step("others")}${hiddenField("end", "yes")}<button class="quiet">${t.others.end}</button></form>${under}`,
+<form method="post">${hidden}${step("others")}${hiddenField("end", "no")}<div class="end"><button class="go"${logsIn(t)}>${t.others.again}</button></div></form>
+<form method="post">${hidden}${step("others")}${hiddenField("end", "yes")}<button class="quiet"${logsIn(t)}>${t.others.end}</button></form>${under}`,
   });
 }
 

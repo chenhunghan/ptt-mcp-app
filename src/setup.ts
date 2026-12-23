@@ -9,9 +9,9 @@ import { prefilledUrl, TEMPLATE_PATH, WORKFLOW_PATH } from "../scripts/update-li
 import { assistantAt } from "./assistants.ts";
 import type { LoginInfo } from "./account.ts";
 import { vaultOf, type Env } from "./env.ts";
-import { ask, escapeHtml, page, pick, TICK, type PageOptions } from "./html.ts";
+import { ask, escapeHtml, page, pick, takesLong, TICK, type PageOptions } from "./html.ts";
 import { whoMadeThis } from "./landing.ts";
-import { handleStep, hiddenField, loginPage, nextStep, works } from "./login.ts";
+import { handleStep, hiddenField, loginPage, logsIn, nextStep, works } from "./login.ts";
 import { askPin, checkPin, endPass, givePass, hasPass, noPinPage, pinConfigured, pinHelp, sameOrigin } from "./pin.ts";
 import { reason, type Text, textFor } from "./text.ts";
 
@@ -124,7 +124,7 @@ function removeLogin({ t }: At): Response {
     t,
     title: t.about.removeTitle,
     body: `<p>${t.about.removeWhy}</p>
-<form method="post">${action("forget")}<div class="end"><button class="go">${t.about.removeButton}</button>${quiet(PATH, t.about.keep)}</div></form>`,
+<form method="post">${action("forget")}<div class="end"><button class="go"${takesLong(t.removing, t.stillWaiting)}>${t.about.removeButton}</button>${quiet(PATH, t.about.keep)}</div></form>`,
   });
 }
 
@@ -139,7 +139,7 @@ async function tryAgain(at: At): Promise<Response> {
     t,
     title: t.about.sureTitle,
     body: `<p>${locked ? t.about.lockWarning : escapeHtml(reason(t, login.hold.code, login.hold.waitMs))}</p>
-<form method="post">${action("others")}<div class="end"><button class="go">${t.about.sure}</button>${quiet(PATH, t.about.wait)}</div></form>`,
+<form method="post">${action("others")}<div class="end"><button class="go"${logsIn(t)}>${t.about.sure}</button>${quiet(PATH, t.about.wait)}</div></form>`,
   });
 }
 
@@ -184,7 +184,7 @@ async function disconnect(at: At, name: string): Promise<void> {
 }
 
 const aboutCheck = ({ t }: At): Response =>
-  question({ t, title: t.check.title, body: `<p>${t.check.why}</p><form method="post">${action("check")}<div class="end"><button class="go">${t.check.button}</button>${back(t)}</div></form>` });
+  question({ t, title: t.check.title, body: `<p>${t.check.why}</p><form method="post">${action("check")}<div class="end"><button class="go"${takesLong(t.checking, t.stillWaiting)}>${t.check.button}</button>${back(t)}</div></form>` });
 
 async function checked(at: At): Promise<Response> {
   const { env, t } = at;
