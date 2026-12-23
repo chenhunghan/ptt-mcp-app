@@ -63,28 +63,36 @@ function parseList(screen: Screen): PostEntry[] {
 
 const current = (screen: Screen) => parsePost(screen, screen.lines().findIndex((line, row) => row >= 3 && /^[>●]/.test(line)));
 
+/** Opens a board, or a search in it. `last` is the number of the newest post, 0 when there's none. */
+export async function openList(session: Session, name: string, by: Search = {}): Promise<{ board: string; last: number; pinned: PostEntry[] }> {
+  const board = await openBoard(session, name);
+  if (!(await search(session, by))) return { board, last: 0, pinned: [] };
+  const { posts, pinned } = await newestPosts(session);
+  return { board, last: posts.at(-1)?.index ?? 0, pinned };
+}
+
+/** Posts of the open list by their numbers, oldest first. */
+export async function postsInRange(session: Session, first: number, last: number): Promise<PostEntry[]> {
+  const found = new Map<number, PostEntry>();
+  for (let at = last; at >= first; ) {
+    await session.step(`${at}${KEY.enter}`, { list: POST_LIST });
+    const page = parseList(session.screen).filter((post) => post.index !== undefined && post.index <= at);
+    // A page shows what fits before and after the post it was turned to
+    for (const post of page) if (post.index! >= first) found.set(post.index!, post);
+    const top = Math.min(...page.map((post) => post.index!));
+    if (!page.length || top > at) break;
+    at = top - 1;
+  }
+  return [...found.values()].sort((a, b) => a.index! - b.index!);
+}
+
 /**
  * The newest posts of a board or a search, or those up to a number, newest last.
  */
 export async function listPosts(session: Session, name: string, by: Search = {}, count = 20, before?: number): Promise<PostList> {
-  const board = await openBoard(session, name);
-  if (!(await search(session, by))) return { board, posts: [], pinned: [] };
-  // To the end first: a number beyond the last one stays where it is
-  await session.step(before === undefined ? "1\r$" : `${Math.max(1, before)}${KEY.enter}`, { list: POST_LIST });
-  const found = new Map<number, PostEntry>();
-  let pinned: PostEntry[] = [];
-  for (;;) {
-    const page = parseList(session.screen);
-    if (before === undefined && found.size === 0) pinned = page.filter((post) => post.index === undefined);
-    const known = found.size;
-    for (const post of page) if (post.index !== undefined && (before === undefined || post.index <= before)) found.set(post.index, post);
-    const first = Math.min(...found.keys());
-    if (found.size === known || found.size >= count || first <= 1) break;
-    // The page that ends right before the first one seen
-    await session.step(`${first - 1}${KEY.enter}`, { list: POST_LIST });
-  }
-  const posts = [...found.values()].sort((a, b) => a.index! - b.index!).slice(-count);
-  return { board, posts, pinned };
+  const { board, last, pinned } = await openList(session, name, by);
+  const to = Math.min(last, before ?? last);
+  return { board, posts: to ? await postsInRange(session, Math.max(1, to - count + 1), to) : [], pinned: before === undefined ? pinned : [] };
 }
 
 /** The last page of the open list. */
@@ -126,52 +134,68 @@ export async function pinnedPosts(session: Session, name: string): Promise<{ boa
   return { board, posts };
 }
 
+const CODE_PAGE = /文章代碼\(AID\): #([\w-]{8})/;
+const codeOn = (session: Session) => CODE_PAGE.exec(session.screen.toString())?.[1];
+
 /** The article code of the post under the cursor, with its price list closed again. */
 export async function codeOfPost(session: Session): Promise<string | undefined> {
-  const found = await session.step("Q", { code: /文章代碼\(AID\): #[\w-]{8}/, none: ANY_KEY, list: POST_LIST });
-  const aid = found === "code" ? /文章代碼\(AID\): #([\w-]{8})/.exec(session.screen.toString())?.[1] : undefined;
+  const found = await session.step("Q", { code: CODE_PAGE, none: ANY_KEY, list: POST_LIST });
+  const aid = found === "code" ? codeOn(session) : undefined;
   if (found !== "list") await session.step(KEY.space, { list: POST_LIST });
   return aid;
 }
 
 /**
- * The number of the first post of a day or later, or undefined when there's
- * none. PTT shows no year, but the article codes hold the exact time.
+ * The number of the first post at a time or later in the open list, or
+ * undefined when there's none. PTT shows no year, but the article codes hold
+ * the exact time.
  */
-export async function firstPostSince(session: Session, name: string, time: number): Promise<number | undefined> {
-  await openBoard(session, name);
-  await session.step("1\r$", { list: POST_LIST });
-  const numbers = parseList(session.screen).flatMap((post) => post.index ?? []);
-  if (!numbers.length) return undefined;
-  let low = 1;
-  let high = Math.max(...numbers);
-  let lowTime: number | undefined;
-  let highTime: number | undefined;
-  const at = async (index: number): Promise<number | undefined> => {
+export async function firstPostSince(session: Session, time: number, last: number): Promise<number | undefined> {
+  // All keys of one look at once: closing the page before, the number, and Q for the code
+  let close = "";
+  const at = async (index: number, end: number): Promise<number | undefined> => {
     // Deleted posts have no code: the next one that has does as well
-    for (let i = index; i <= high && i < index + 30; i++) {
-      await session.step(`${i}${KEY.enter}`, { list: POST_LIST });
-      const aid = await codeOfPost(session);
+    for (let i = index; i <= end && i < index + 30; i++) {
+      const found = await session.step(`${close}${i}${KEY.enter}Q`, { code: CODE_PAGE, none: ANY_KEY, list: POST_LIST });
+      close = found === "list" ? "" : KEY.space;
+      const aid = found === "code" ? codeOn(session) : undefined;
       if (aid) return timeOfAid(aid);
     }
     return undefined;
   };
-  highTime = await at(high);
-  if (highTime !== undefined && highTime < time) return undefined;
-  lowTime = await at(low);
-  if (lowTime === undefined || lowTime >= time) return low;
-  // Boards grow evenly enough to guess where the day is, and halving makes up for a bad guess
-  for (let steps = 0; high - low > 1 && steps < 40; steps++) {
-    const guess = highTime !== undefined && steps % 3 !== 2 ? low + ((high - low) * (time - lowTime)) / (highTime - lowTime) : (low + high) / 2;
-    const middle = Math.min(high - 1, Math.max(low + 1, Math.round(guess)));
-    const found = await at(middle);
-    if (found === undefined || found >= time) {
-      high = middle;
-      highTime = found ?? highTime;
-    } else {
-      low = middle;
-      lowTime = found;
+  const search = async (): Promise<number | undefined> => {
+    if (!last) return undefined;
+    let high = last;
+    let highTime = await at(last, last);
+    if (highTime !== undefined && highTime < time) return undefined;
+    // Most often the time isn't long ago: first back in steps that grow
+    let low = 0;
+    let lowTime: number | undefined;
+    for (let back = 50; high > 1 && !low; back *= 4) {
+      const index = Math.max(1, last - back);
+      const found = await at(index, high - 1);
+      if (found !== undefined && found < time) [low, lowTime] = [index, found];
+      else {
+        high = index;
+        highTime = found ?? highTime;
+      }
     }
-  }
-  return high;
+    // Between the two, guess by the time, and halve every third time to make up for bad guesses
+    for (let steps = 0; high - low > 1 && steps < 40; steps++) {
+      const guess = lowTime !== undefined && highTime !== undefined && highTime > lowTime && steps % 3 !== 2 ? low + ((high - low) * (time - lowTime)) / (highTime - lowTime) : (low + high) / 2;
+      const middle = Math.min(high - 1, Math.max(low + 1, Math.round(guess)));
+      const found = await at(middle, high - 1);
+      if (found === undefined || found >= time) {
+        high = middle;
+        highTime = found ?? highTime;
+      } else {
+        low = middle;
+        lowTime = found;
+      }
+    }
+    return high;
+  };
+  const first = await search();
+  if (close) await session.step(close, { list: POST_LIST });
+  return first;
 }

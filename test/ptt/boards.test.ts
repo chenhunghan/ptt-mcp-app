@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { boardInfo, boardNames, favouriteBoards, openBoard, searchBoards } from "../../src/ptt/board.ts";
-import { firstPostSince, goToPost, listPosts, pinnedPosts } from "../../src/ptt/list.ts";
+import { firstPostSince, goToPost, listPosts, openList, pinnedPosts, postsInRange } from "../../src/ptt/list.ts";
 import { getUser } from "../../src/ptt/user.ts";
+import { postKinds } from "../../src/ptt/write.ts";
 import { signedIn } from "../support/session.ts";
 
 const refusal = (code: string) => expect.objectContaining({ code });
@@ -73,13 +74,30 @@ it("finds posts by title, author, score and mark", async () => {
   expect(await goToPost(session, { board: "Test", index: 2, search: { author: "reader" } })).toMatchObject({ index: 2, author: "reader" });
 });
 
-it("finds the first post of a day", async () => {
+it("finds the first post of a day, in a board and in a search", async () => {
   const { session } = await signedIn("boards/dates");
   const day = (text: string) => Date.parse(`${text}T00:00:00+08:00`);
-  expect(await firstPostSince(session, "Test", day("2026-01-01"))).toBe(42);
-  expect(await firstPostSince(session, "Test", day("2026-12-01"))).toBe(241);
-  expect(await firstPostSince(session, "Test", day("2020-01-01"))).toBe(1);
-  expect(await firstPostSince(session, "Test", day("2030-01-01"))).toBeUndefined();
+  const { last } = await openList(session, "Test");
+  expect(last).toBe(251);
+  expect(await firstPostSince(session, day("2026-01-01"), last)).toBe(42);
+  expect(await firstPostSince(session, day("2026-12-01"), last)).toBe(241);
+  expect(await firstPostSince(session, day("2020-01-01"), last)).toBe(1);
+  expect(await firstPostSince(session, day("2030-01-01"), last)).toBeUndefined();
+  const mine = await openList(session, "Test", { author: "reader" });
+  const first = await firstPostSince(session, day("2026-06-01"), mine.last);
+  const [before, after] = await postsInRange(session, first! - 1, first!);
+  expect([before!.date, after!.date]).toEqual(["5/27", "6/02"]);
+  expect(await openList(session, "Empty")).toMatchObject({ last: 0 });
+});
+
+it("knows the kinds of posts, or why this account can't post", async () => {
+  const { session } = await signedIn("boards/kinds", { as: "friend" });
+  await openBoard(session, "Test");
+  expect((await postKinds(session)).kinds).toEqual(["問題", "建議", "討論", "心得", "閒聊", "請益", "情報", "公告"]);
+  await openBoard(session, "Veterans");
+  expect((await postKinds(session)).refusal).toMatch(/^PTT says: /);
+  // Nothing was left open
+  expect(await openBoard(session, "Python")).toBe("Python");
 });
 
 it("looks people up", async () => {

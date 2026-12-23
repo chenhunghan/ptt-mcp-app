@@ -52,6 +52,8 @@ const ASK_AGAIN = 4_000;
  */
 export class Session {
   readonly screen: Screen;
+  /** When to give up, whatever is being waited for: for a task of many steps that somebody waits for. */
+  deadline = Infinity;
   /** What arrives, read in the other encoding: during the sign-in PTT doesn't always use the one asked for. */
   private other: Screen | undefined;
   private readonly connect: Connect;
@@ -107,7 +109,7 @@ export class Session {
     const typed = options.plain ? keys : keys + KEY.redraw;
     if (typed) transport.send(this.bytes(typed));
 
-    const deadline = Date.now() + (options.timeout ?? this.timeout);
+    const deadline = Math.min(this.deadline, Date.now() + (options.timeout ?? this.timeout));
     let heard = Date.now();
     let asked = Date.now();
     let unknown = false;
@@ -152,6 +154,16 @@ export class Session {
         resolve(true);
       };
     });
+  }
+
+  /** Whether PTT still answers. A connection can be dead without anyone being told, after it wasn't used for a while. */
+  async answers(timeout: number): Promise<boolean> {
+    try {
+      await this.step("", { any: () => true }, { timeout });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   get text(): string {

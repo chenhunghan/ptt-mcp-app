@@ -54,6 +54,24 @@ export type NewPost = {
   ignoreTemplate?: boolean | undefined;
 };
 
+const parseKinds = (session: Session) => [...(/種類：(.*?)\(1-/.exec(session.screen.toString())?.[1] ?? "").matchAll(/(\d)\.(\S+)/g)].map(([, number, name]) => ({ number: number!, name: name! }));
+
+/** The kinds of posts of the open board, or PTT's own words when this account can't post there. */
+export async function postKinds(session: Session): Promise<{ kinds: string[]; refusal?: string }> {
+  const asked = await session.step(KEY.ctrlP, { kinds: /種類：[^]*不選/, title: /標題：[^\n]*$/m, notice: ANY_KEY, list: POST_LIST });
+  if (asked === "list") return { kinds: [], refusal: "This account can't post here" };
+  if (asked === "notice") {
+    const { message } = refused(session, "This account can't post here");
+    await session.step(KEY.space, { list: POST_LIST });
+    return { kinds: [], refusal: message };
+  }
+  const kinds = asked === "kinds" ? parseKinds(session).map(({ name }) => name) : [];
+  // One for the kind, one for the title
+  const left = await session.step("\x03\x03", { list: POST_LIST, notice: ANY_KEY });
+  if (left === "notice") await session.step(KEY.space, { list: POST_LIST });
+  return { kinds };
+}
+
 export async function post(session: Session, me: string, options: NewPost): Promise<Written> {
   let title = checkLine(options.title, "The title");
   const body = checkText(options.body, "The text").trimEnd();
@@ -64,7 +82,7 @@ export async function post(session: Session, me: string, options: NewPost): Prom
 
   let prefix = "";
   if (asked === "kinds") {
-    const kinds = [...(/種類：(.*?)\(1-/.exec(session.screen.toString())?.[1] ?? "").matchAll(/(\d)\.(\S+)/g)].map(([, number, name]) => ({ number: number!, name: name! }));
+    const kinds = parseKinds(session);
     // "[問題] ..." names the kind as well as the parameter does
     const [, inTitle, rest] = /^\[(.{1,8}?)\]\s*(.+)$/.exec(title) ?? [];
     const wanted = options.category?.replace(/^\[|\]$/g, "").trim() || inTitle;
