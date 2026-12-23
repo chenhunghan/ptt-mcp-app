@@ -1,4 +1,7 @@
+import { execFile } from "node:child_process";
 import { createServer } from "node:net";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { fromNode, login, logout, PTT_URL, Session } from "../../src/ptt/index.ts";
 import { Imitation, READER, serve } from "../support/imitation.ts";
@@ -48,5 +51,20 @@ describe("a connection from Node", () => {
     const { port } = nothing.address() as { port: number };
     await new Promise((resolve) => nothing.close(resolve));
     await expect(fromNode(`ws://127.0.0.1:${port}/bbs`)(events)).rejects.toEqual(refusal("connection_lost"));
+  });
+});
+
+const PROBE = join(import.meta.dirname, "../../scripts/probe.mts");
+
+describe("npm run probe", () => {
+  const run = (url: string) => promisify(execFile)(process.execPath, [PROBE, url]);
+
+  it("makes one connection, without a login, and says whether PTT showed its first page", async () => {
+    const ptt = new Imitation();
+    const server = await serve(ptt);
+    onTestFinished(server.stop);
+    expect((await run(server.url)).stdout).toBe("Yes: PTT showed its welcome screen to this computer.\n");
+    expect([ptt.connections, ptt.signIns]).toEqual([1, []]);
+    await expect(run(`${server.url}/`)).rejects.toMatchObject({ code: 1, stdout: "No: PTT didn't show its welcome screen to this computer.\n" });
   });
 });

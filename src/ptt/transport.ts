@@ -54,7 +54,10 @@ export function fromNode(url = PTT_URL, origin = PTT_ORIGIN): Connect {
     new Promise((resolve, reject) => {
       const socket = new (WebSocket as unknown as new (url: string, options: object) => WebSocket)(url, { headers: { Origin: origin } });
       socket.binaryType = "arraybuffer";
-      const refuse = () => reject(new ConnectionLost("PTT couldn't be reached"));
+      const refuse = () => {
+        clearTimeout(timer);
+        reject(new ConnectionLost("PTT couldn't be reached"));
+      };
       const timer = setTimeout(() => {
         refuse();
         socket.close();

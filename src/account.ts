@@ -8,7 +8,7 @@
  *   the time is over or the person says so.
  */
 import { type Sealer, UnsealError } from "./crypto.ts";
-import { type Connect, type LoginResult, PttError, type PttErrorCode, Session, login as signIn, logout, submitTwoFactor } from "./ptt/index.ts";
+import { type Connect, type LoginResult, PttError, type PttErrorCode, Session, login as signIn, logout, showsWelcome, submitTwoFactor } from "./ptt/index.ts";
 import { type TaskAnswers, type TaskInputs, type TaskName, type Tasks, WRITES } from "./tasks.ts";
 import type { Vault, VaultStorage } from "./vault.ts";
 
@@ -302,16 +302,7 @@ export class PttAccount {
     return this.alone(async () => {
       const room = await this.vault.rateLimit("check", CHECKS.limit, CHECKS.windowMs);
       if (!room.ok) return { answered: null, waitMs: room.retryAfterMs };
-      const session = new Session(this.connect);
-      try {
-        await session.start();
-        await session.step("", { welcome: /請輸入代號/ }, { plain: true });
-        return { answered: true };
-      } catch {
-        return { answered: false };
-      } finally {
-        session.close();
-      }
+      return { answered: await showsWelcome(this.connect) };
     });
   }
 

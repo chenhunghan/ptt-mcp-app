@@ -15,7 +15,7 @@ export * from "./board.ts";
 export { comment } from "./comment.ts";
 export { ConnectionLost, PttError, type PttErrorCode } from "./errors.ts";
 export * from "./list.ts";
-export { type LoginOptions, type LoginResult, login, logout, submitTwoFactor, toMainMenu } from "./login.ts";
+export { type LoginOptions, type LoginResult, login, logout, showsWelcome, submitTwoFactor, toMainMenu } from "./login.ts";
 export { type Mail, type Mailbox, type MailEntry, deleteMail, listMails, readMail, sendMail } from "./mail.ts";
 export { type Comment, type Post, readPost } from "./read.ts";
 export { Session, type SessionOptions } from "./session.ts";

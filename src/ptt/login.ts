@@ -1,6 +1,7 @@
 import { MAIN } from "./board.ts";
 import { PttError } from "./errors.ts";
-import { KEY, type Match, type Session } from "./session.ts";
+import { KEY, type Match, Session } from "./session.ts";
+import type { Connect } from "./transport.ts";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -21,6 +22,22 @@ export type LoginResult = {
 };
 
 export const MAIN_MENU: Match = /【\s*主功能表\s*】[^]*離開，再見/;
+
+const WELCOME: Match = /請輸入代號/;
+
+/** Whether PTT shows its first page: one connection, without a login. */
+export async function showsWelcome(connect: Connect): Promise<boolean> {
+  const session = new Session(connect);
+  try {
+    await session.start();
+    await session.step("", { welcome: WELCOME }, { plain: true });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    session.close();
+  }
+}
 
 /** Pages that end a sign-in. The order matters: a page can hold more than one of these. */
 const REFUSALS: [Match, () => PttError][] = [
@@ -68,7 +85,7 @@ const AFTER_PASSWORD = {
  */
 export async function login(session: Session, options: LoginOptions): Promise<LoginResult> {
   const id = options.id.trim();
-  const asked = await session.step("", { refused: AFTER_PASSWORD.refused, id: /請輸入代號/ }, { plain: true });
+  const asked = await session.step("", { refused: AFTER_PASSWORD.refused, id: WELCOME }, { plain: true });
   if (asked === "refused") throw refusal(session);
   // The comma asks for UTF-8
   const name = session.screen.encoding === "utf-8" ? `${id},` : id;
