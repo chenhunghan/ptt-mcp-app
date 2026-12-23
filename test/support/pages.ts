@@ -26,7 +26,7 @@ export function pageProblems(html: string, o: Expected = {}): string[] {
   const words = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&\w+;|&#\d+;/g, "'").split(/\s+/).filter((w) => /\w/.test(w));
   const chinese = html.includes('<html lang="zh-TW">');
   // Two characters are about one English word
-  const count = words(shown.replace(/\p{Script=Han}/gu, " ")).length + (shown.match(/\p{Script=Han}/gu) ?? []).length / 2;
+  const count = words(shown.replace(/\p{Script=Han}/gu, " ")).length + (shown.replace(/<[^>]+>/g, "").match(/\p{Script=Han}/gu) ?? []).length / 2;
   const most = o.words ?? 40;
   if (count > most) problems.push(`${count} words, at most ${most}`);
   const own = shown.replace(/<b>[\s\S]*?<\/b>|<p class="say">[\s\S]*?<\/p>/g, " ");

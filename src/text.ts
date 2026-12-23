@@ -28,6 +28,14 @@ const en = {
   settings: "Settings",
   yourAssistant: "your assistant",
   span: enSpan,
+  /** On a pressed button, until the next page comes */
+  oneMoment: "One moment…",
+  loggingIn: "Logging in…",
+  checking: "Checking…",
+  removing: "Removing…",
+  /** Beside it, when that takes more than 8 seconds */
+  stillLoggingIn: "Still logging in. Keep this page open.",
+  stillWaiting: "Still waiting for PTT. Keep this page open.",
 
   first: {
     title: "Which assistant do you use?",
@@ -255,6 +263,12 @@ const zh: Text = {
   settings: "設定",
   yourAssistant: "你的 AI 助理",
   span: zhSpan,
+  oneMoment: "請稍候…",
+  loggingIn: "正在登入…",
+  checking: "正在檢查…",
+  removing: "正在移除…",
+  stillLoggingIn: "還在登入，請不要關閉這一頁。",
+  stillWaiting: "還在等批踢踢回應，請不要關閉這一頁。",
 
   first: {
     title: "你用哪個 AI 助理？",

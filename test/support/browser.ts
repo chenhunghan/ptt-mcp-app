@@ -1,5 +1,5 @@
 /** What a person does on the server's own pages, and an app that signs in through them. */
-import { Client, StreamableHTTPClientTransport, UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotocol/client";
+import { Client, type ClientOptions, StreamableHTTPClientTransport, UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotocol/client";
 
 export const PIN = "246810";
 
@@ -39,8 +39,8 @@ export class Browser {
 
 const unescape = (s: string) => s.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&#39;", "'");
 
-/** Connects an app as Claude would: finds the sign-in, registers, and has the owner enter the PIN, and `login` where the server has none. */
-export async function connectApp(origin: string, browser: Browser, login?: { id: string; password: string }): Promise<Client> {
+/** Connects an app as Claude would: finds the sign-in, registers, and has the owner enter the PIN, and `login` where the server has none. What it returns opens its connections. */
+export async function connectApp(origin: string, browser: Browser, login?: { id: string; password: string }): Promise<(options?: ClientOptions) => Promise<Client>> {
   let registration: Parameters<NonNullable<OAuthClientProvider["saveClientInformation"]>>[0] | undefined;
   let tokens: Parameters<OAuthClientProvider["saveTokens"]>[0] | undefined;
   let verifier = "";
@@ -60,7 +60,7 @@ export async function connectApp(origin: string, browser: Browser, login?: { id:
     discoveryState: () => discovery,
   };
   const transport = () => new StreamableHTTPClientTransport(new URL("/mcp", origin), { authProvider });
-  const client = () => new Client({ name: "e2e", version: "1" });
+  const client = (options?: ClientOptions) => new Client({ name: "e2e", version: "1" }, options);
 
   const first = transport();
   const refused = await client()
@@ -84,7 +84,9 @@ export async function connectApp(origin: string, browser: Browser, login?: { id:
   if (!back) throw new Error(`Not signed in: HTTP ${done.status} ${done.html}`);
   await first.finishAuth(new URL(unescape(back)).searchParams);
 
-  const connected = client();
-  await connected.connect(transport());
-  return connected;
+  return async (options) => {
+    const connected = client(options);
+    await connected.connect(transport());
+    return connected;
+  };
 }
