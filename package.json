@@ -1,13 +1,18 @@
 {
   "name": "ptt-mcp-app",
   "version": "0.1.0",
-  "description": "批踢踢 (PTT) for any AI assistant, as an MCP server on your own computer or your own Cloudflare Worker. Includes a TypeScript rewrite of PyPtt. Unofficial, not affiliated with PTT.",
+  "description": "MCP server for PTT (批踢踢): ask Claude, ChatGPT or another AI assistant about boards, posts and mail, with your own account. Runs on your own computer or your own Cloudflare Worker. Includes a TypeScript rewrite of PyPtt. Unofficial, not affiliated with PTT.",
   "keywords": [
     "mcp",
     "mcp-server",
+    "model-context-protocol",
     "ptt",
+    "批踢踢",
+    "pyptt",
     "bbs",
-    "taiwan"
+    "taiwan",
+    "claude",
+    "chatgpt"
   ],
   "homepage": "https://github.com/chenhunghan/ptt-mcp-app#readme",
   "bugs": "https://github.com/chenhunghan/ptt-mcp-app/issues",

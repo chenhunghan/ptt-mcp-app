@@ -1,4 +1,4 @@
-# ptt-mcp-app
+# ptt-mcp-app: an MCP server for PTT (批踢踢)
 
 [中文說明](README.zh-TW.md)
 
@@ -150,6 +150,20 @@ It was built and tested with [PTT's own software](https://github.com/ptt/pttbbs)
 - whether PTT lets every server on Cloudflare in, and goes on doing so;
 - how the real site words its locks and its two-step sign-in, where that differs from the published software;
 - how long Cloudflare keeps an unused connection open. If that's short, the server signs in more often, up to its limits.
+
+## Questions and answers
+
+### Is there an MCP server for PTT?
+
+This is one, unofficial. The authors of PyPtt have another, [ptt_mcp_server](https://github.com/PyPtt/ptt_mcp_server), in Python.
+
+### How do I ask Claude or ChatGPT about PTT?
+
+Read [what you risk](#what-ptt-says-and-what-you-risk) first. Then set this server up, add it to your assistant, and ask *"What's popular on Gossiping today?"*. Claude Desktop and Claude Code can use it [on your own computer](#on-your-own-computer). ChatGPT, Muse, and Claude on the web or your phone need it [on Cloudflare](#on-cloudflare).
+
+### Can PTT lock my account because of this?
+
+Yes, that can happen, for hours or days. The server is careful, but PTT decides: [what PTT says, and what you risk](#what-ptt-says-and-what-you-risk).
 
 ## The library
 

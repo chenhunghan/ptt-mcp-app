@@ -79,6 +79,8 @@ Left out for now: sending P coins, changing the password, moderating, instant me
 - This repository is public and deploys nothing. The Deploy to Cloudflare button makes each person a private copy, which Cloudflare builds from.
 - Conventional commits (`feat:`, `fix:`, …). release-please opens a release pull request from them; merging it tags `ptt-mcp-app-vX.Y.Z`. Copies check for a release daily.
 - The command isn't on npm yet: people build it from this repository. Don't write `npx -y ptt-mcp-app` anywhere people read it before that name is ours. `npm pack` already makes the package.
+- `server.json` is the entry in the official MCP registry, which other lists copy. The job `registry` sends it at each release (GitHub's sign-in, no token). It leads only to the README: the command isn't on npm, and an address in it would look like a hosted server. Keep the risk of a locked account in its description.
+- To be found: `glama.json` lets the owner claim the Glama listing, and both READMEs' first lines and questions use the words people search for. Claim nothing there that isn't true.
 - The build script is called `build:local`, not `build`: Cloudflare would run that one before each deploy.
 - The button drops `.github/`, so the update workflow is also in `docs/`: change both together. `/setup` links to GitHub's editor with it filled in while `UPDATES_OFF` is set.
 - A copy's `wrangler.jsonc` holds its resource ids and is merged by the new release's `scripts/merge-wrangler.mjs`.

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.chenhunghan/ptt-mcp-app",
+  "title": "PTT 批踢踢 (unofficial, self-hosted)",
+  "description": "Unofficial: PTT (批踢踢), Taiwan's bulletin board. PTT may lock your account: read the risks first.",
+  "repository": {
+    "url": "https://github.com/chenhunghan/ptt-mcp-app",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/chenhunghan/ptt-mcp-app#readme",
+  "version": "0.1.0"
+}
