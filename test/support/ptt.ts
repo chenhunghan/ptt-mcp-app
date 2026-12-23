@@ -124,7 +124,7 @@ export function follow(turns: Turn[], events: TransportEvents, options: PlayOpti
   };
   answer();
   return {
-    open: () => open && !silent,
+    open: () => open,
     send(bytes) {
       if (!open || silent) return;
       pending += latin1(bytes);

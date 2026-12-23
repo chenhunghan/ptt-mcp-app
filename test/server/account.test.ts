@@ -98,6 +98,10 @@ describe("one connection", () => {
     expect(await soon(it.account.saveLogin(READER))).toEqual({ ok: true });
     expect(it.ptt.answers).toEqual(["n"]);
     expect((await it.account.status())?.last).toMatchObject({ otherSessions: true });
+    // Also when the server signs in again by itself
+    await rest(it);
+    expect((await it.use()).ok).toBe(true);
+    expect(it.ptt.answers).toEqual(["n", "n"]);
   });
 });
 
