@@ -61,7 +61,7 @@ You need a PTT account. Both ways do the same.
 | Works with | assistants on that computer | any assistant, also on your phone and the web |
 | Works while | the computer is on and awake | always |
 | You need | [Node.js](https://nodejs.org) 24 or newer | a Cloudflare and a GitHub account |
-| PTT lets it in | like any PTT app at home | **not known yet**: PTT is said to turn away cloud servers |
+| PTT lets it in | like any PTT app at home | it did in December 2026, for the first server that tried. PTT is said to turn away some cloud servers |
 
 If you're not sure, start on your own computer.
 
@@ -145,9 +145,9 @@ This server:
 
 ## What isn't known yet
 
-It was built and tested with [PTT's own software](https://github.com/ptt/pttbbs) on a local computer, never with ptt.cc itself. Not seen yet:
+It was built and tested with [PTT's own software](https://github.com/ptt/pttbbs) on a local computer. On ptt.cc itself, one server on Cloudflare has worked, in December 2026. Not known yet:
 
-- whether PTT lets servers on Cloudflare in;
+- whether PTT lets every server on Cloudflare in, and goes on doing so;
 - how the real site words its locks and its two-step sign-in, where that differs from the published software;
 - how long Cloudflare keeps an unused connection open. If that's short, the server signs in more often, up to its limits.
 
