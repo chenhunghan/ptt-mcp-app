@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.1.0...ptt-mcp-app-v0.1.1) (2026-12-23)
+
+
+### Documentation
+
+* make the project easier to find, and list releases in the MCP registry ([#4](https://github.com/chenhunghan/ptt-mcp-app/issues/4)) ([46fc271](https://github.com/chenhunghan/ptt-mcp-app/commit/46fc271915a9e078505c19aa5c37ecb5cc437725))
+
 ## 0.1.0 (2026-12-23)
 
 
