@@ -155,7 +155,10 @@ describe("the command on the owner's own computer", { timeout: 60_000 }, () => {
     expect((await choose("123456")).status).toBe(303);
     const late = await choose("999999");
     expect([late.status, late.html]).toEqual([400, expect.stringContaining("You already have a PIN")]);
-    expect((await owner.submit("/setup", { action: "pin", pin: "999999" })).status).toBe(400);
+    const wrong = await owner.submit("/setup", { action: "pin", pin: "999999" });
+    expect(wrong.status).toBe(400);
+    // Not the name it could have on npm, which a built copy doesn't come from
+    expect(wrong.html).toContain(`<b>node &quot;${computer.command}&quot; reset</b>`);
     process.kill(computer.server(), "SIGKILL");
     await computer.run(["setup"]);
     expect((await owner.submit("/setup", { action: "pin", pin: "123456" })).status).toBe(200);

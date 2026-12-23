@@ -22,6 +22,9 @@ export interface Running {
   origin: string;
 }
 
+const script = process.argv[1] ?? "";
+// A copy that someone built is named by its file, whatever npm has under this name
+const command = script.endsWith(".js") && !script.includes("node_modules") ? `node "${script}"` : `npx -y ${pkg.name}`;
 const sealer = (env: Env) => new Sealer(() => encryptionKey(env));
 
 export const app = {
@@ -35,7 +38,7 @@ export const app = {
   classes: { PttVault: LocalVault },
 
   // Without OAUTH_KV and OAUTH_PROVIDER: only this computer's user can start the command, so there's no OAuth
-  env: (namespace: (className: string) => unknown) => ({ VAULT: namespace("PttVault"), LOCAL: true }) as unknown as Env,
+  env: (namespace: (className: string) => unknown) => ({ VAULT: namespace("PttVault"), LOCAL: { command } }) as unknown as Env,
 
   /** The chosen PIN as it's kept: not readable at a glance, though its key is in the same file */
   sealPin: (env: Env, pin: string) => sealer(env).seal("pin", pin),

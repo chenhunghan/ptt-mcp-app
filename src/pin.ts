@@ -6,7 +6,7 @@
  */
 import { constantTimeEqual, ipNetwork, Sealer } from "./crypto.ts";
 import { encryptionKey, vaultOf, type Env } from "./env.ts";
-import { ask, page, pinField } from "./html.ts";
+import { ask, escapeHtml, page, pinField } from "./html.ts";
 import type { Text } from "./text.ts";
 
 export const PIN_MIN_LENGTH = 6;
@@ -47,7 +47,7 @@ export function askPin(env: Env, t: Text, wrong: boolean): string {
 }
 
 /** Under the PIN once it wasn't accepted. */
-export const pinHelp = (env: Env, t: Text): string => ask(t.pin.help, `${env.LOCAL ? t.pin.forgotHere : t.pin.forgot} ${t.pin.cookies}`);
+export const pinHelp = (env: Env, t: Text): string => ask(t.pin.help, `${env.LOCAL ? t.pin.forgotHere(escapeHtml(env.LOCAL.command)) : t.pin.forgot} ${t.pin.cookies}`);
 
 /** Only whoever just made this server sees this. */
 export const noPinPage = (t: Text): Response => page({ t, title: t.noPin.title, status: 503, body: `<ol>${t.noPin.steps(PIN_MIN_LENGTH).map((step) => `<li>${step}</li>`).join("")}</ol>` });

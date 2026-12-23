@@ -10,8 +10,8 @@ export interface Env {
    */
   TOKEN_ENCRYPTION_KEY?: string;
   VAULT: DurableObjectNamespace<PttVault>;
-  /** Set only by src/local/: the server runs on the owner's own computer */
-  LOCAL?: true;
+  /** Set only by src/local/: the server runs on the owner's own computer, started with this command */
+  LOCAL?: { command: string };
   /** Set by the build while a deployed copy has no update workflow: "owner/repo#branch", or "unknown" */
   UPDATES_OFF?: string;
   /** Not on the owner's own computer, where nothing signs in */

@@ -43,7 +43,7 @@ export function loginPage({ env, t, sent, refused, hidden, under = "", above, he
       wrong: wrong === "id",
       attributes: `autocapitalize="none" spellcheck="false" maxlength="12"`,
     })}${field({ name: "password", label: t.login.password, type: "password", autocomplete: "current-password", wrong: wrong === "password" })}</div>
-<div class="end"><button class="go">${t.login.button}</button>${ask(t.login.safe, env.LOCAL ? t.login.safeHere : t.login.safeThere)}${under}</div></form>`,
+<div class="end"><button class="go">${t.login.button}</button>${ask(t.login.safe, env.LOCAL ? t.login.safeHere : t.login.safeThere)}${ask(t.login.risk, t.login.riskAnswer)}${under}</div></form>`,
   });
 }
 

@@ -16,7 +16,7 @@ import { soon } from "./time.ts";
 export const ORIGIN = "https://ptt.example.workers.dev";
 export const PIN = "246810";
 /** For `site`: on the owner's computer, before the first visit */
-export const LOCAL: Partial<Env> = { LOCAL: true, OWNER_PIN: undefined as never, OAUTH_PROVIDER: undefined as never };
+export const LOCAL: Partial<Env> = { LOCAL: { command: "npx -y ptt-mcp-app" }, OWNER_PIN: undefined as never, OAUTH_PROVIDER: undefined as never };
 export const CLAUDE = "https://claude.ai/api/mcp/auth_callback";
 
 interface Grant {
