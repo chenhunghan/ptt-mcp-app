@@ -115,8 +115,9 @@ export class Session {
     let unknown = false;
     for (;;) {
       if ((options.plain || screen.clears > clears) && !screen.drawing) {
-        // Some pages have no last row to go by: then a pause has to tell
-        const complete = !options.plain && (screen.redraws > redraws || screen.finished);
+        // Some pages have no last row to go by: then a pause has to tell. PTT
+        // hangs up right after some, such as the one about a locked account.
+        const complete = this.lost || (!options.plain && (screen.redraws > redraws || screen.finished));
         if (complete || Date.now() - heard >= this.settle) {
           const found = (Object.keys(expected) as Name[]).find((name) => [screen, this.other].some((page) => page && matches(page, expected[name])));
           if (found) return found;

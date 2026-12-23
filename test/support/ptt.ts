@@ -46,8 +46,8 @@ export function ptt(name: string, options: PlayOptions = {}): Ptt {
   return result;
 }
 
-/** A conversation written by hand, for what a local BBS never says. Every string is one answer; each waits for keys first. */
-export function scripted(...answers: (string | Uint8Array)[]): Ptt {
+/** A conversation written by hand, for what a local BBS never says. Every string is one answer; each waits for keys first. PTT hangs up right before a null. */
+export function scripted(...answers: (string | Uint8Array | null)[]): Ptt {
   const log = { sent: "" };
   const bytes = answers.map((answer) => (typeof answer === "string" ? new TextEncoder().encode(answer) : answer));
   const ptt: Ptt = {
@@ -57,7 +57,11 @@ export function scripted(...answers: (string | Uint8Array)[]): Ptt {
     connect: async (events) => {
       ptt.connections++;
       const rest = [...bytes];
-      const answer = () => setImmediate(() => rest.length && events.message(rest.shift()!));
+      const answer = () =>
+        setImmediate(() => {
+          if (rest[0]) events.message(rest.shift()!);
+          if (rest[0] === null) setImmediate(() => events.closed());
+        });
       answer();
       return {
         send(keys) {

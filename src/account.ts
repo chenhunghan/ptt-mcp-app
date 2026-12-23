@@ -15,7 +15,7 @@ import type { Vault, VaultStorage } from "./vault.ts";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-export const SIGN_INS = { hour: { limit: 6, windowMs: HOUR }, day: { limit: 20, windowMs: 24 * HOUR } };
+const SIGN_INS = { hour: { bucket: "sign-in:hour", limit: 6, windowMs: HOUR }, day: { bucket: "sign-in:day", limit: 20, windowMs: 24 * HOUR } };
 const CHECKS = { limit: 3, windowMs: HOUR };
 const TASKS = { limit: 300, windowMs: HOUR };
 
@@ -178,10 +178,8 @@ export class PttAccount {
 
   private async signIn({ id, password }: { id: string; password: string }, o: { code?: string; endOtherSessions?: boolean } = {}): Promise<Session> {
     // Counted before, so that tries that end in an error count as well
-    for (const [name, { limit, windowMs }] of Object.entries(SIGN_INS)) {
-      const room = await this.vault.rateLimit(`sign-in:${name}`, limit, windowMs);
-      if (!room.ok) throw new NotNow({ code: "limited", message: `This server signs in to PTT at most ${limit} times ${name === "hour" ? "an hour" : "a day"}, because PTT locks accounts that do it too often.`, waitMs: room.retryAfterMs });
-    }
+    const room = await this.vault.rateLimits([SIGN_INS.hour, SIGN_INS.day]);
+    if (!room.ok) throw new NotNow({ code: "limited", message: `This server signs in to PTT at most ${room.full!.limit} times ${room.full === SIGN_INS.hour ? "an hour" : "a day"}, because PTT locks accounts that do it too often.`, waitMs: room.retryAfterMs });
     const session = new Session(this.connect);
     try {
       await session.start();
@@ -282,8 +280,8 @@ export class PttAccount {
     if (!info) return null;
     const [last, hour, day] = await Promise.all([
       this.storage.get<LoginResult>("last-sign-in"),
-      this.vault.used("sign-in:hour", SIGN_INS.hour.windowMs),
-      this.vault.used("sign-in:day", SIGN_INS.day.windowMs),
+      this.vault.used(SIGN_INS.hour.bucket, SIGN_INS.hour.windowMs),
+      this.vault.used(SIGN_INS.day.bucket, SIGN_INS.day.windowMs),
     ]);
     return { ...info, connected: this.session?.open ?? false, last: last ?? null, signInsLeft: { hour: SIGN_INS.hour.limit - hour, day: SIGN_INS.day.limit - day } };
   }

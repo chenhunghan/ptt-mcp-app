@@ -281,9 +281,10 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
     },
   );
 
+  // Without the results of the chess games on PTT
   tool("ptt_user", "Look up a user", READ, "What PTT shows about a user: nickname, number of logins and posts, last visit, and what they wrote about themselves.", { user: z.string().describe('A PTT user name, or "me"') }, async (input) => {
     const { id, nickname, facts, card } = await on("user", { id: await person(input.user) });
-    return ok(id, quoted([nickname && `Nickname: ${nickname}`, ...Object.entries(facts).flatMap(([name, value]) => (value ? [`${name}: ${value}`] : [])), card && `About themselves:\n${card}`].filter(Boolean).join("\n")));
+    return ok(id, quoted([nickname && `Nickname: ${nickname}`, ...Object.entries(facts).flatMap(([name, value]) => (value && !/棋/.test(name) ? [`${name}: ${value}`] : [])), card && `About themselves:\n${card}`].filter(Boolean).join("\n")));
   });
 
   tool("ptt_account", "The user's account", READ, "How the user's own PTT account is doing: new mails, warnings from PTT, and whether this server can sign in.", {}, async () => {

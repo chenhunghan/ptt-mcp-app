@@ -117,6 +117,11 @@ describe("a PTT that turns the account away", () => {
     expect(from.connections).toBe(1);
   });
 
+  it("reads the last page, also when PTT hangs up at once", async () => {
+    await expect(signIn(scripted(welcome, password, "\x1b[H\x1b[J帳號 reader 因不當登入行為，暫停登入 24 小時後恢復", null))).rejects.toMatchObject({ code: "account_locked", wait: 24 * 3_600_000 });
+    await expect(signIn(scripted(welcome, password, "\x1b[H\x1b[J再見", null))).rejects.toEqual(refusal("connection_lost"));
+  });
+
   it.each([
     ["密碼錯誤次數過多，帳號暫時鎖定，請稍後再試。", "account_locked"],
     [" 系統過載, 請稍後再來...", "overloaded"],

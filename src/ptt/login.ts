@@ -165,7 +165,8 @@ export async function logout(session: Session): Promise<void> {
   if (!session.open) return;
   try {
     await toMainMenu(session);
-    await session.step(`G${KEY.enter}Y${KEY.enter}`, { gone: () => false }, { plain: true, timeout: 1500 });
+    await session.step(`G${KEY.enter}Y${KEY.enter}`, { goodbye: "此次停留時間" }, { plain: true, timeout: 3000 });
+    await session.step(KEY.space, { gone: () => false }, { plain: true, timeout: 1500 });
   } catch {
     // Gone is gone
   } finally {

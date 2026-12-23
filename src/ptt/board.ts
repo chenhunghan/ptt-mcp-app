@@ -181,5 +181,5 @@ export async function boardInfo(session: Session): Promise<BoardInfo> {
     await session.step("\x1b[6~", { info: BOARD_INFO });
   }
   await session.step(KEY.left, { list: POST_LIST });
-  return { name, moderators: moderators.trim(), settings };
+  return { name, moderators: moderators.trim().replace(/^\(無\)$/, ""), settings };
 }

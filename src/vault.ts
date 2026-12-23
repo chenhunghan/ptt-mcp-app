@@ -8,6 +8,11 @@ export interface VaultStorage {
   list<T>(options: { prefix: string }): Promise<Map<string, T>>;
 }
 
+export interface Bucket {
+  bucket: string;
+  limit: number;
+  windowMs: number;
+}
 export type Limited = { ok: true } | { ok: false; retryAfterMs: number };
 export type PinAttempt = { ok: true; at: number } | { ok: false; retryAfterMs: number };
 
@@ -36,10 +41,18 @@ export class Vault {
   }
 
   rateLimit(bucket: string, limit: number, windowMs: number): Promise<Limited> {
+    return this.rateLimits([{ bucket, limit, windowMs }]);
+  }
+
+  /** Counts in all of these, or in none when one is full: then it says which. */
+  rateLimits(buckets: Bucket[]): Promise<Limited & { full?: Bucket }> {
     return this.alone(async () => {
-      const room = await this.peek(bucket, limit, windowMs);
-      if (room.ok) await this.hit(bucket, this.now(), windowMs);
-      return room;
+      for (const full of buckets) {
+        const room = await this.peek(full.bucket, full.limit, full.windowMs);
+        if (!room.ok) return { ...room, full };
+      }
+      for (const { bucket, windowMs } of buckets) await this.hit(bucket, this.now(), windowMs);
+      return { ok: true };
     });
   }
 
