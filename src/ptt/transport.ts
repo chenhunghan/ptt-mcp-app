@@ -16,6 +16,8 @@ export type Connect = (events: TransportEvents) => Promise<Transport>;
 // PTT answers 404 when a slash follows, and turns away any other Origin
 export const PTT_URL = "wss://ws.ptt.cc/bbs";
 export const PTT_ORIGIN = "https://term.ptt.cc";
+/** The Origin can only be that of PTT's own web terminal, so this says who it really is. */
+const USER_AGENT = "ptt-mcp-app";
 const CONNECT_TIMEOUT = 15_000;
 
 type Socket = Pick<WebSocket, "send" | "close"> & {
@@ -52,7 +54,7 @@ function overSocket(socket: Socket, events: TransportEvents): Transport {
 export function fromNode(url = PTT_URL, origin = PTT_ORIGIN): Connect {
   return (events) =>
     new Promise((resolve, reject) => {
-      const socket = new (WebSocket as unknown as new (url: string, options: object) => WebSocket)(url, { headers: { Origin: origin } });
+      const socket = new (WebSocket as unknown as new (url: string, options: object) => WebSocket)(url, { headers: { Origin: origin, "User-Agent": USER_AGENT } });
       socket.binaryType = "arraybuffer";
       const refuse = () => {
         clearTimeout(timer);
@@ -79,7 +81,7 @@ export function fromWorker(url = PTT_URL, origin = PTT_ORIGIN): Connect {
     const timer = setTimeout(() => giveUp.abort(), CONNECT_TIMEOUT);
     let response: Response;
     try {
-      response = await fetch(url.replace(/^ws/, "http"), { headers: { Upgrade: "websocket", Origin: origin }, signal: giveUp.signal });
+      response = await fetch(url.replace(/^ws/, "http"), { headers: { Upgrade: "websocket", Origin: origin, "User-Agent": USER_AGENT }, signal: giveUp.signal });
     } catch {
       throw new ConnectionLost("PTT couldn't be reached");
     } finally {

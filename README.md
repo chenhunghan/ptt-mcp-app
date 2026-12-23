@@ -41,6 +41,7 @@ As of December 2026:
 - PTT's [terms of use](https://www.ptt.cc/index.ua.html) don't mention programs, as far as we found. You answer for everything done with your account, and PTT may delete posts and end accounts for what it finds unsuitable.
 - Since August 2026 PTT looks for robots, [to stop stolen accounts and scams](https://www.ptt.cc/bbs/SYSOP/M.1787581664.A.BAA.html), and says that it can hit others by mistake. The page a locked account gets [asks people not to use robots or abnormal apps](https://github.com/PyPtt/PyPtt/issues/239). PTT doesn't say what it counts as one. **It may count this.**
 - Makers of PTT apps report that [turning pages too fast](https://beptt.tw/announce/) can end the connection and lock the account too. PTT has published no numbers.
+- PTT takes connections over the web only from its own terminal, [term.ptt.cc](https://term.ptt.cc). Like other PTT apps, this server gives that as where it comes from. It also gives its own name, `ptt-mcp-app`, so PTT can tell.
 
 So what can happen:
 

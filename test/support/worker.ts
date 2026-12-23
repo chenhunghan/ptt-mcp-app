@@ -35,8 +35,8 @@ export async function startWorker(ptt = new Imitation()) {
   /** Requests to anywhere but PTT, or to PTT in another way than it takes: always a mistake */
   const strays: string[] = [];
   const outboundService = async (request: Request): Promise<Response> => {
-    const asked = `${request.method} ${request.url} ${request.headers.get("Upgrade")} from ${request.headers.get("Origin")}`;
-    if (asked !== "GET https://ws.ptt.cc/bbs websocket from https://term.ptt.cc") {
+    const asked = `${request.method} ${request.url} ${request.headers.get("Upgrade")} from ${request.headers.get("Origin")} by ${request.headers.get("User-Agent")}`;
+    if (asked !== "GET https://ws.ptt.cc/bbs websocket from https://term.ptt.cc by ptt-mcp-app") {
       strays.push(asked);
       return new Response(null, { status: 404 });
     }

@@ -179,12 +179,14 @@ class Line {
 }
 
 /** The imitation at the address given as `url`, as PTT has it: another path or Origin isn't let in. Only on this computer. */
-export async function serve(ptt: Pick<Imitation, "connect">): Promise<{ url: string; port: number; stop(): Promise<void> }> {
+export async function serve(ptt: Pick<Imitation, "connect">): Promise<{ url: string; port: number; /** Who each connection said it was */ agents: (string | undefined)[]; stop(): Promise<void> }> {
+  const agents: (string | undefined)[] = [];
   const http = createServer((_, res) => res.writeHead(404).end());
   const sockets = new WebSocketServer({ noServer: true });
   http.on("upgrade", (request, socket, head) => {
     const status = request.url !== "/bbs" ? "404 Not Found" : request.headers.origin !== "https://term.ptt.cc" ? "403 Forbidden" : undefined;
     if (status) return void socket.end(`HTTP/1.1 ${status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`);
+    agents.push(request.headers["user-agent"]);
     sockets.handleUpgrade(request, socket, head, (ws) => {
       const line = ptt.connect({ message: (bytes) => ws.send(bytes), closed: () => ws.close() });
       line.catch(() => ws.terminate());
@@ -197,6 +199,7 @@ export async function serve(ptt: Pick<Imitation, "connect">): Promise<{ url: str
   return {
     url: `ws://127.0.0.1:${port}/bbs`,
     port,
+    agents,
     stop: () => {
       for (const ws of sockets.clients) ws.terminate();
       http.closeAllConnections();

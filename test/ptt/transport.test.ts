@@ -30,6 +30,12 @@ describe("a connection from Node", () => {
     await expect.poll(() => ptt.open).toBe(0);
   });
 
+  it("says who it is", async () => {
+    const { url, agents } = await served();
+    await (await fromNode(url)({ message: () => undefined, closed: () => undefined })).close();
+    expect(agents).toEqual(["ptt-mcp-app"]);
+  });
+
   it("says when it breaks off", async () => {
     const { ptt, url } = await served();
     const session = new Session(fromNode(url), { settle: 50 });
