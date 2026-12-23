@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ptt } from "../support/ptt.ts";
 import { signedInAssistant } from "../support/assistant.ts";
+import { everyday } from "../support/everyday.ts";
 
 const reader = async (name: string) => {
   const from = ptt(`server/${name}`);
@@ -146,4 +147,12 @@ describe("writing", { timeout: 30_000 }, () => {
     expect(await call("ptt_delete_mail", { number: 3, title: "第 4 封信" })).toMatchObject({ error: true });
     expect(await call("ptt_delete_mail", { number: 3, title: "第 3 封信" })).toEqual({ error: false, text: 'Deleted mail 3: "第 3 封信" from friend' });
   });
+});
+
+it("does what assistants do on an ordinary day", { timeout: 30_000 }, async () => {
+  const { call, ptt: from } = await reader("everyday");
+  const answers = await everyday(call);
+  expect(answers).toHaveLength(12);
+  expect(answers[8]).toBe('ptt_comment: Added below "[問題] 沒有推文" by stranger: → 平常的一天');
+  expect(from.connections).toBe(1);
 });

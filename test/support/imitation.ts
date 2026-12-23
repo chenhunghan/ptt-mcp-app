@@ -7,6 +7,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
+import { ConnectionLost } from "../../src/ptt/errors.ts";
 import type { Connect, Transport, TransportEvents } from "../../src/ptt/transport.ts";
 import { follow, readRecording, type Turn } from "./ptt.ts";
 
@@ -47,11 +48,11 @@ export class Imitation {
 
   /** Every connection breaks off. */
   drop(): void {
-    for (const end of [...this.live]) end();
+    for (const end of this.live) end();
   }
 
   connect: Connect = async (events) => {
-    if (this.down) throw new Error("no connection");
+    if (this.down) throw new ConnectionLost();
     this.connections++;
     return new Line(this, events, this.live).transport;
   };

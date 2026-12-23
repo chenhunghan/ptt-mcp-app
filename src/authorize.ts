@@ -47,7 +47,7 @@ function pinStep(t: Text, { app, authRequest }: Pending, sealed: string, env: Wo
     title: t.connect.title(app.kind === "computer" ? t.connect.computer : app.name),
     referrerPolicy: "same-origin",
     ...(error && { status: 400, error }),
-    body: `${lines.length ? `<p>${escapeHtml(lines.join(" "))}</p>` : ""}
+    body: `${lines.length ? `<p>${escapeHtml(lines.join(t.lang === "en" ? " " : ""))}</p>` : ""}
 ${app.kind === "unknown" ? `<p class="warn">${t.connect.unknown}</p>` : ""}
 <p>${t.connect.writes}</p>
 <form method="post" action="${PATH}">${hiddenField("tx", sealed)}${askPin(env, t, error !== undefined)}

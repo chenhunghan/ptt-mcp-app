@@ -101,10 +101,10 @@ const en = {
     title: (name: string) => `Let ${name} use your PTT account?`,
     computer: "an app on this computer",
     callsItself: (name: string) => `It calls itself ${name}.`,
-    onlyIf: "Only if you asked for this just now.",
+    onlyIf: "Only if you just asked for this.",
     onlyIfIn: (name: string) => `Only if you just asked for this in ${name}.`,
     unknown: "We don't know this app. Go on only if you're setting it up yourself.",
-    writes: "It can also comment, post and send mail in your name.",
+    writes: "It can also post and send mail in your name.",
     allow: "Allow",
     no: "No",
     what: "What can it do?",
@@ -148,7 +148,7 @@ const en = {
     answer: "After half an hour without use, PTT may ask again. On PTT you can choose to be asked only at a new address: main menu, U, then 2.",
   },
   others: {
-    title: "You're logged in in too many places",
+    title: "PTT is open in too many places",
     why: "Close PTT in an app or browser, then try again. Or end all the others from here.",
     again: "Try again",
     end: "End all the others",
@@ -243,6 +243,9 @@ const en = {
 
 export type Text = typeof en;
 
+/** Chinese has a space only next to Latin letters. */
+const apart = (name: string) => name.replace(/^(?=[!-~])/, " ").replace(/(?<=[!-~])$/, " ");
+
 const zh: Text = {
   lang: "zh-TW",
   error: "錯誤：",
@@ -259,7 +262,7 @@ const zh: Text = {
   },
   copy: {
     title: "複製你的網址",
-    next: (name) => `等一下要貼到 ${name}。`,
+    next: (name) => `等一下要貼到${apart(name).trimEnd()}。`,
     other: "你的 AI 助理",
     muse: "複製這段訊息",
     museNext: "等一下傳給 Muse。",
@@ -270,8 +273,8 @@ const zh: Text = {
   },
   add: {
     title: (name) => `加到 ${name}`,
-    chatgpt: ["按 <b>+</b>，再按 <b>Add custom MCP server</b>（新增自訂 MCP 伺服器）。", "名稱填 PTT，貼上網址。", "按 <b>I understand and want to continue</b>（我了解並想繼續），再按 <b>Create as a plugin</b>（建立為外掛程式）。"],
-    claude: ["按 <b>+ Add</b>（新增），再按 <b>Add custom connector</b>（新增自訂連接器）。", "貼上網址，按 <b>Continue</b>（繼續）。", "按 <b>Add</b>（新增），再按 <b>Connect</b>（連接）。"],
+    chatgpt: ["按 <b>+</b>，再按 <b>Add custom MCP server（新增自訂 MCP 伺服器）</b>。", "名稱填 PTT，貼上網址。", "按 <b>I understand and want to continue（我了解並想繼續）</b>，再按 <b>Create as a plugin（建立為外掛程式）</b>。"],
+    claude: ["按 <b>+ Add（新增）</b>，再按 <b>Add custom connector（新增自訂連接器）</b>。", "貼上網址，按 <b>Continue（繼續）</b>。", "按 <b>Add（新增）</b>，再按 <b>Connect（連接）</b>。"],
     open: (name) => `打開 ${name}`,
     again: "再複製一次",
     muse: "貼到 Muse",
@@ -295,12 +298,12 @@ const zh: Text = {
     already: "你已經有 PIN 碼了，請輸入最先設定的那個。",
     help: "需要幫忙嗎？",
     forgotHere: "忘記 PIN 碼了嗎？要重新開始的話，在終端機執行 <b>npx -y ptt-mcp-app reset</b>，再執行 <b>npx -y ptt-mcp-app setup</b>。你要重新設定 PIN 碼並登入批踢踢。",
-    forgot: "忘記 PIN 碼了嗎？到 Cloudflare 換一個新的：打開這個伺服器，進入 <b>Settings</b>（設定）的 <b>Variables and Secrets</b>（變數和祕密），修改 <b>OWNER_PIN</b>。已連接的 AI 助理不受影響。",
+    forgot: "忘記 PIN 碼了嗎？到 Cloudflare 換一個新的：打開這個伺服器，進入 <b>Settings（設定）</b>的 <b>Variables and Secrets（變數和祕密）</b>，修改 <b>OWNER_PIN</b>。已連接的 AI 助理不受影響。",
     cookies: "如果一直要你重新輸入，請允許這個網頁使用 Cookie，或換一個瀏覽器。",
   },
   noPin: {
     title: "先設定 PIN 碼",
-    steps: (length) => ["在 Cloudflare 打開這個伺服器。", "進入 <b>Settings</b>（設定）的 <b>Variables and Secrets</b>（變數和祕密）。", `新增一個名為 <b>OWNER_PIN</b> 的祕密，至少 ${length} 個字元。`, "按 <b>Deploy</b>（部署），再回到這一頁。"],
+    steps: (length) => ["在 Cloudflare 打開這個伺服器。", "進入 <b>Settings（設定）</b>的 <b>Variables and Secrets（變數和祕密）</b>。", `新增一個名為 <b>OWNER_PIN</b> 的祕密，至少 ${length} 個字元。`, "按 <b>Deploy（部署）</b>，再回到這一頁。"],
   },
   choosePin: {
     title: "設定 PIN 碼",
@@ -314,7 +317,7 @@ const zh: Text = {
   },
 
   connect: {
-    title: (name) => `讓 ${name} 使用你的批踢踢帳號？`,
+    title: (name) => `讓${apart(name)}使用你的批踢踢帳號？`,
     computer: "這台電腦上的程式",
     callsItself: (name) => `它自稱是 ${name}。`,
     onlyIf: "如果不是你剛剛要求的，請按「不要」。",
@@ -324,16 +327,16 @@ const zh: Text = {
     allow: "允許",
     no: "不要",
     what: "它能做什麼？",
-    whatAnswer: (name) => `看批踢踢的看板、文章和你的信件；推文、發文、回文、寄信，還有刪除你自己的文章和信件。要不要先問過你，由${name}決定。它讀到的內容也會傳給經營它的公司。`,
+    whatAnswer: (name) => `看批踢踢的看板、文章和你的信件；推文、發文、回文、寄信，還有刪除你自己的文章和信件。要不要先問過你，由${apart(name)}決定。它讀到的內容也會傳給經營它的公司。`,
     it: "它",
     nothing: "好，沒有連接任何東西。",
     close: "你可以關閉這一頁了。",
     done: "完成了。",
     askNow: "你可以問：",
     example: "今天八卦板有什麼熱門文章？",
-    goBack: (name) => `回到 ${name}`,
+    goBack: (name) => `回到${apart(name).trimEnd()}`,
     failed: "沒有成功",
-    startAgain: (name) => `請回到 ${name}，再連接一次。`,
+    startAgain: (name) => `請回到${apart(name).trimEnd()}，再連接一次。`,
     tooMany: "次數太多了",
     waitQuarter: "請等 15 分鐘，再從你的 AI 助理連接一次。",
     tooLong: "這一頁開太久了",
@@ -408,7 +411,7 @@ const zh: Text = {
     since: (when) => `${new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", day: "numeric", month: "long", year: "numeric" }).format(when)}起`,
     empty: "還沒有連接 AI 助理",
     connectOne: "連接一個",
-    disconnect: (name) => `中斷和 ${name} 的連接？`,
+    disconnect: (name) => `中斷和${apart(name)}的連接？`,
     disconnectWhy: "它就不能再使用批踢踢。之後可以重新連接。",
     button: "中斷連接",
     unknown: "不明的程式",
