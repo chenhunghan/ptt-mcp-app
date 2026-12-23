@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname } from "node:path";
 import { expect, onTestFinished } from "vitest";
-import type { Connect } from "../../src/ptt/transport.ts";
+import type { Connect, Transport, TransportEvents } from "../../src/ptt/transport.ts";
 
 /**
  * PTT for the tests: conversations with PTT's own software, recorded on a
@@ -15,7 +15,7 @@ const BBS = process.env.PTT_BBS;
 export const RECORDING = BBS !== undefined;
 
 /** Keys as text, so that a change shows in a diff, and what PTT answered as base64. */
-type Turn = { keys: string } | { screen: string } | { closed: true };
+export type Turn = { keys: string } | { screen: string } | { closed: true };
 type Recording = { notes: Record<string, string>; turns: Turn[] };
 
 export type PlayOptions = {
@@ -74,59 +74,76 @@ export function scripted(...answers: (string | Uint8Array)[]): Ptt {
 }
 
 function play(name: string, options: PlayOptions, log: { sent: string; problem?: string }): Ptt {
-  const { notes, turns } = JSON.parse(readFileSync(fileOf(name), "utf8")) as Recording;
+  const { notes, turns } = readRecording(name);
   const ptt: Ptt = {
     connections: 0,
     note: (key) => notes[key]!,
     sent: () => log.sent,
     connect: async (events) => {
       ptt.connections++;
-      const rest = [...turns];
-      let pending = "";
-      let open = true;
-      let silent = false;
-      const end = () => {
-        if (open) setImmediate(() => events.closed());
-        open = false;
-      };
-      const answer = () => {
-        while (open && !silent && rest.length && !("keys" in rest[0]!)) {
-          const turn = rest.shift()!;
-          if ("closed" in turn) return end();
-          const bytes = new Uint8Array(Buffer.from((turn as { screen: string }).screen, "base64"));
-          const size = options.pieces ?? bytes.length;
-          for (let at = 0; at < bytes.length; at += size) setImmediate(() => events.message(bytes.slice(at, at + size)));
-        }
-      };
-      answer();
+      const line = follow(turns, events, options, (typed, expected) => {
+        log.problem = `${name}: ${JSON.stringify(typed)} was typed, not ${JSON.stringify(expected)}`;
+        return false;
+      });
       return {
         send(bytes) {
-          if (!open || silent) return;
-          const keys = latin1(bytes);
-          log.sent += keys;
-          pending += keys;
-          while (pending) {
-            const turn = rest[0];
-            const expected = turn && "keys" in turn ? turn.keys : "";
-            if (!expected || !(pending.startsWith(expected) || expected.startsWith(pending))) {
-              log.problem = `${name}: ${JSON.stringify(pending)} was typed, not ${JSON.stringify(expected)}`;
-              return end();
-            }
-            if (pending.length < expected.length) return;
-            pending = pending.slice(expected.length);
-            rest.shift();
-            if (options.dropAfter && expected.includes(options.dropAfter)) return end();
-            if (options.silentAfter && expected.includes(options.silentAfter)) silent = true;
-            answer();
-          }
+          if (line.open()) log.sent += latin1(bytes);
+          line.send(bytes);
         },
-        close() {
-          open = false;
-        },
+        close: line.close,
       };
     },
   };
   return ptt;
+}
+
+export const readRecording = (name: string): Recording => JSON.parse(readFileSync(fileOf(name), "utf8")) as Recording;
+
+/** Answers keys as these turns say. `other` hears about keys that don't fit, and says whether the connection goes on. */
+export function follow(turns: Turn[], events: TransportEvents, options: PlayOptions, other: (typed: string, expected: string) => boolean): Transport & { open(): boolean } {
+  const rest = [...turns];
+  let pending = "";
+  let open = true;
+  let silent = false;
+  const end = () => {
+    if (open) setImmediate(() => events.closed());
+    open = false;
+  };
+  const answer = () => {
+    while (open && !silent && rest.length && !("keys" in rest[0]!)) {
+      const turn = rest.shift()!;
+      if ("closed" in turn) return end();
+      const bytes = new Uint8Array(Buffer.from((turn as { screen: string }).screen, "base64"));
+      const size = options.pieces ?? bytes.length;
+      for (let at = 0; at < bytes.length; at += size) setImmediate(() => events.message(bytes.slice(at, at + size)));
+    }
+  };
+  answer();
+  return {
+    open: () => open && !silent,
+    send(bytes) {
+      if (!open || silent) return;
+      pending += latin1(bytes);
+      while (pending) {
+        const turn = rest[0];
+        const expected = turn && "keys" in turn ? turn.keys : "";
+        if (!expected || !(pending.startsWith(expected) || expected.startsWith(pending))) {
+          const typed = pending;
+          pending = "";
+          return other(typed, expected) ? undefined : end();
+        }
+        if (pending.length < expected.length) return;
+        pending = pending.slice(expected.length);
+        rest.shift();
+        if (options.dropAfter && expected.includes(options.dropAfter)) return end();
+        if (options.silentAfter && expected.includes(options.silentAfter)) silent = true;
+        answer();
+      }
+    },
+    close() {
+      open = false;
+    },
+  };
 }
 
 function record(name: string, log: { sent: string }): Ptt {

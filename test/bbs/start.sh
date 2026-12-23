@@ -20,8 +20,13 @@ CONF
 bin/shmctl init
 bin/logind
 sleep 1
-# Of all the services, this one doesn't outlive the script that starts it
-pkill -f 'bin/readmark.svc'; sleep 0.5
-setsid nohup bin/readmark.svc -D >/dev/null 2>&1 &
+# Of all the services, this one doesn't outlive the script that starts it.
+# The new one can't start before the old one has let go of its files.
+pkill -f 'bin/readmark.svc'
+while pgrep -f 'bin/readmark.svc' >/dev/null; do sleep 0.1; done
+rm -rf tmp/svc/readmark
+setsid nohup bin/readmark.svc -D </dev/null >/dev/null 2>&1 &
 for _ in $(seq 50); do bin/readmark.ctl ping >/dev/null 2>&1 && break; sleep 0.2; done
+sleep 1
+bin/readmark.ctl ping >/dev/null || exit 1
 pgrep -x logind >/dev/null && pgrep -x mbbsd >/dev/null && echo "BBS is up"
