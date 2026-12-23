@@ -1,0 +1,21 @@
+// Keep changes rare: deployed copies get resource IDs written into this file.
+// Never rename the bindings or the Durable Object class; migrations are append-only.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ptt-mcp-app",
+  "main": "src/index.ts",
+  // Explicit: the Deploy to Cloudflare flow can leave it off, and then the Worker has no address
+  "workers_dev": true,
+  // docs/muse.md is served at /muse.md; docs/update-ptt-mcp-app.yml fills the link in the settings
+  "rules": [{ "type": "Text", "globs": ["**/*.md", "**/*.yml"], "fallthrough": true }],
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // The connection to PTT is opened in the Durable Object, near Taiwan: see src/env.ts
+  "durable_objects": { "bindings": [{ "name": "VAULT", "class_name": "PttVault" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PttVault"] }],
+  // The OAuth provider's clients and grants. No id: Cloudflare creates it on the first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Mails and what the person reads: Cloudflare stores no logs of this Worker
+  "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false } },
+  "upload_source_maps": false
+}

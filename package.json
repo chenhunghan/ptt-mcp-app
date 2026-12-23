@@ -35,12 +35,12 @@
     "test": "vitest run",
     "test:record": "test/bbs/record.sh",
     "build:check": "wrangler deploy --dry-run --outdir dist",
-    "build:local": "node scripts/build-local.mts",
+    "build:local": "node scripts/build-local.mjs",
     "prepack": "npm run build:local",
     "probe": "node scripts/probe.mts"
   },
   "engines": {
-    "node": ">=22.18"
+    "node": ">=24"
   },
   "devDependencies": {
     "@cloudflare/workers-oauth-provider": "1.5.0",
@@ -60,5 +60,15 @@
   },
   "allowScripts": {
     "workerd@1.20261217.1": true
+  },
+  "cloudflare": {
+    "bindings": {
+      "OAUTH_KV": {
+        "description": "Leave as-is: Cloudflare creates this automatically for sign-in."
+      },
+      "OWNER_PIN": {
+        "description": "The only thing you need to enter. Choose a PIN only you know, at least 6 characters. It opens your server's settings and connects your AI assistants, which can then use your PTT account. 只有你知道的 PIN 碼，至少 6 個字元。"
+      }
+    }
   }
 }
