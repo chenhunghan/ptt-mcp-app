@@ -1,0 +1,64 @@
+{
+  "name": "ptt-mcp-app",
+  "version": "0.1.0",
+  "description": "批踢踢 (PTT) for any AI assistant, as an MCP server on your own computer or your own Cloudflare Worker. Includes a TypeScript rewrite of PyPtt. Unofficial, not affiliated with PTT.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "ptt",
+    "bbs",
+    "taiwan"
+  ],
+  "homepage": "https://github.com/chenhunghan/ptt-mcp-app#readme",
+  "bugs": "https://github.com/chenhunghan/ptt-mcp-app/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chenhunghan/ptt-mcp-app.git"
+  },
+  "license": "LGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "ptt-mcp-app": "dist/local/index.js"
+  },
+  "files": [
+    "dist/local",
+    "LICENSE",
+    "COPYING",
+    "THIRD_PARTY_NOTICES.md",
+    "README.zh-TW.md"
+  ],
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "node scripts/update-bootstrap.mjs && wrangler deploy --var \"UPDATES_OFF:$(node scripts/update-bootstrap.mjs --var)\"",
+    "check": "tsc --noEmit",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:record": "test/bbs/record.sh",
+    "build:check": "wrangler deploy --dry-run --outdir dist",
+    "build:local": "node scripts/build-local.mts",
+    "prepack": "npm run build:local",
+    "probe": "node scripts/probe.mts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@types/node": "26.6.12",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "oxlint": "1.99.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0",
+    "ws": "8.23.4",
+    "zod": "4.6.7"
+  },
+  "allowScripts": {
+    "workerd@1.20261217.1": true
+  }
+}
