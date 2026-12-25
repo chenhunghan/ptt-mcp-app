@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.2.0...ptt-mcp-app-v0.2.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* refuse a post's name with a score that isn't a number ([4b32520](https://github.com/chenhunghan/ptt-mcp-app/commit/4b32520958dd8eaeda341c7b1bc649945630c7b0))
+* words an assistant passes on can't press keys on PTT any more ([#8](https://github.com/chenhunghan/ptt-mcp-app/issues/8)) ([4b32520](https://github.com/chenhunghan/ptt-mcp-app/commit/4b32520958dd8eaeda341c7b1bc649945630c7b0))
+
 ## [0.2.0](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.1.1...ptt-mcp-app-v0.2.0) (2026-12-23)
 
 

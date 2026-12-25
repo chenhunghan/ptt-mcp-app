@@ -1,6 +1,6 @@
 {
   "name": "ptt-mcp-app",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MCP server for PTT (批踢踢): ask Claude, ChatGPT or another AI assistant about boards, posts and mail, with your own account. Runs on your own computer or your own Cloudflare Worker. Includes a TypeScript rewrite of PyPtt. Unofficial, not affiliated with PTT.",
   "keywords": [
     "mcp",
