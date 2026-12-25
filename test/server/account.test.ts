@@ -80,6 +80,15 @@ describe("one connection", () => {
     expect(it.ptt.signIns).toHaveLength(2);
   });
 
+  it("ends also when the computer's clock is put back meanwhile", async () => {
+    for (const ms of [5, 10 * MINUTE]) {
+      const it = await loggedIn();
+      await pass(MINUTE);
+      vi.setSystemTime(Date.now() - ms);
+      await rest(it);
+    }
+  });
+
   it("is made again when it broke off, or died without a word", async () => {
     const it = await loggedIn();
     it.ptt.drop();

@@ -361,7 +361,12 @@ export class PttAccount {
   private rest(): void {
     clearTimeout(this.idle);
     if (!this.session?.open) return;
-    this.idle = setTimeout(() => void this.alone(() => (this.now() - this.lastUsed >= this.idleMs ? this.leave() : Promise.resolve(undefined))).catch(() => undefined), this.idleMs);
+    const end = async () => {
+      if (this.now() - this.lastUsed >= this.idleMs) await this.leave();
+      // It was used while this waited for its turn, or the clock was put back
+      else this.rest();
+    };
+    this.idle = setTimeout(() => void this.alone(end).catch(() => undefined), this.idleMs);
     // On a computer, it doesn't keep the program from ending
     (this.idle as { unref?: () => void }).unref?.();
   }
