@@ -23,30 +23,46 @@ export class SmallBbs {
   /** What was typed, all of it */
   typed = "";
   comments: string[] = [];
+  deleted: string[] = [];
   posts: { board: string; title: string; text: string }[] = [];
   mails: { to: string; title: string; text: string }[] = [];
+
+  /** How often keys were typed */
+  rounds = 0;
+  /** It hangs up at this round: so many ms after its answer, or before it */
+  hangsUp: { round: number; after: number | "no answer" } | undefined;
 
   private page: Page = this.field("請輸入代號: ", () => this.go(this.field("請輸入您的密碼: ", () => this.go(this.menu()))));
 
   connect: Connect = async (events) => {
     let asked = 0;
-    const show = () => setImmediate(() => events.message(encode(`\x1b[H\x1b[2J${this.page.text()}\x1b[1;1H`)));
+    let open = true;
+    const show = () => {
+      const drawn = encode(`\x1b[H\x1b[2J${this.page.text()}\x1b[1;1H`);
+      setImmediate(() => events.message(drawn));
+    };
+    const end = () => {
+      open = false;
+      setImmediate(() => events.closed());
+    };
     show();
     return {
       send: (bytes) => {
         // The size of the window
-        if (bytes[0] === 0xff) return;
+        if (bytes[0] === 0xff || !open) return;
+        const last = ++this.rounds === this.hangsUp?.round ? this.hangsUp.after : undefined;
         this.typed += Buffer.from(bytes).toString("latin1");
         for (const [key] of decode(bytes).matchAll(KEYS)) {
-          if (key === "\f") show();
-          else this.page.key(key);
+          if (key !== "\f") this.page.key(key);
+          else if (last !== "no answer") show();
         }
         // During the sign-in nobody asks for the page
         if (asked < 2 && bytes.at(-1) === 0x0d) {
           asked++;
           show();
         }
-        if (this.page === GONE) setImmediate(() => events.closed());
+        if (this.page === GONE || last === "no answer") end();
+        else if (last !== undefined) setTimeout(end, last);
       },
       close() {},
     };
@@ -122,7 +138,13 @@ export class SmallBbs {
         else if (key === "\r") this.go(this.notice(` 作者  ${author}\n 標題  ${title}\n\n文字`, "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~04 行  (←)離開 (h)說明", same));
         else if (key === "Q") this.go(this.notice(`文章代碼(AID): #${aid} (${board})`, ANY_KEY, same));
         else if (key === "i") this.go(this.notice("看板設定與管理\n看板名稱: Test  板主: (無)", " 看板資訊  (←)離開", same));
-        else if (key === "d") field("請確定刪除 (Y/N)? ", () => this.go(same()));
+        else if (key === "d") {
+          field("請確定刪除 (Y/N)? ", (yes) => {
+            if (yes !== "y") return this.go(same());
+            this.deleted.push(title);
+            this.go(this.notice("已刪除文章。", ANY_KEY, same));
+          });
+        }
         else if (key === "y") field("▲ 回應至 (F)看板 (M)作者信箱: ", () => field(`原標題: Re: ${title}  採用原標題[Y/n]? `, () => this.go(this.newPost(board, `Re: ${title}`, same))));
         else if (key === "X") this.go({ text: () => rows("", "您覺得這篇文章 1.值得推薦 2.給它噓聲 3.只加→註解 [1]? "), key: (kind) => this.go(this.comment({ "2": "噓", "3": "→" }[kind] ?? "推", same)) });
         else if (key === "\x10") {
@@ -158,7 +180,13 @@ export class SmallBbs {
       key: (key) => {
         if (key === LEFT) this.go(this.items["M"]!());
         else if (/\d/.test(key)) this.go(this.field(`跳至第幾項: ${key}`, () => this.go(same()), same));
-        else if (key === "d") this.go(this.field("請確定刪除 (Y/N)? ", () => this.go(same()), same));
+        else if (key === "d") {
+          const sure = (yes: string) => {
+            if (yes === "y") this.deleted.push(MAIL.title);
+            this.go(same());
+          };
+          this.go(this.field("請確定刪除 (Y/N)? ", sure, same));
+        }
         // Passes the mail on to someone else
         else if (key === "x") this.go(this.field("轉達給: ", (to) => this.go(this.letter(to, `${MAIL.title} (fwd)`, MAIL.text)), same));
       },

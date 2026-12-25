@@ -3,7 +3,7 @@ import { width } from "./big5uao.ts";
 import { POST_LIST, openBoard } from "./board.ts";
 import { PttError } from "./errors.ts";
 import { type PostEntry, codeOfPost, goToPost, newestPosts } from "./list.ts";
-import { ANY_KEY, refused, sendOnce } from "./notice.ts";
+import { ANY_KEY, closePage, refused, sendOnce } from "./notice.ts";
 import { KEY, type Match, type Session, press } from "./session.ts";
 import { checkLine, checkText } from "./text.ts";
 
@@ -158,7 +158,7 @@ async function save(session: Session, me: string, board: string, title: string):
     throw new PttError("invalid_text", "PTT turns a post away when more than 80% of it is quoted. Nothing was posted. Quote less, or write more.");
   }
   if (saved === "notice") throw refused(session, "PTT didn't accept the post");
-  if (saved === "done") await sendOnce(session, "The post", KEY.space, { list: POST_LIST });
+  if (saved === "done") await closePage(session, "The post", { list: POST_LIST });
   // It's posted. Finding it gives its address, and failing to doesn't change that.
   try {
     const { posts } = await newestPosts(session);
@@ -190,6 +190,6 @@ export async function deletePost(session: Session, me: string, board: string, ai
   if (asked !== "confirm") throw refused(session, "PTT doesn't let this post be deleted");
   const done = await sendOnce(session, "The deletion", press`y${KEY.enter}`, { notice: /\n ◆ [^\n]*$/, key: ANY_KEY, list: POST_LIST });
   if (done === "notice") throw refused(session, "PTT didn't delete it");
-  if (done === "key") await sendOnce(session, "The deletion", KEY.space, { list: POST_LIST });
+  if (done === "key") await closePage(session, "The deletion", { list: POST_LIST });
   return entry;
 }
