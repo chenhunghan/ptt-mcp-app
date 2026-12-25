@@ -69,8 +69,9 @@ export async function openList(session: Session, name: string, by: Search = {}):
   if (!(await search(session, by))) return { board, last: 0, pinned: [] };
   const { posts, pinned } = await newestPosts(session);
   // Not an error: that would end the connection, and the next use would sign in again
-  const unreadable = !posts.length && session.screen.lines().slice(3, -1).some((line) => /^[>●]?\s*\d+\s/.test(line));
-  return { board, last: posts.at(-1)?.index ?? 0, pinned, ...(unreadable && { unreadable }) };
+  const numbers = session.screen.lines().slice(3, -1).flatMap((line) => /^[>●]?\s*(\d+)\s/.exec(line)?.[1] ?? []);
+  const unreadable = !posts.length && numbers.length > 0;
+  return { board, last: posts.length ? Math.max(...numbers.map(Number), posts.at(-1)!.index!) : 0, pinned, ...(unreadable && { unreadable }) };
 }
 
 /** Posts of the open list by their numbers, oldest first. */

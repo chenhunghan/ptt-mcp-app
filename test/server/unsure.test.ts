@@ -38,6 +38,7 @@ describe("a write that PTT hangs up on", { timeout: 60_000 }, () => {
       for (const after of ["no answer", 0, 150, 400] as const) {
         const { call, done } = await on((bbs) => (bbs.hangsUp = { round, after }));
         const answer = await call(tool);
+        expect(done()).toBeLessThanOrEqual(1);
         expect(done() ? ["it worked", "nobody knows"] : ["nothing", "nobody knows"], `round ${round}, ${after}: ${answer.text}`).toContain(said(answer));
       }
     }

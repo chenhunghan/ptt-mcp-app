@@ -25,9 +25,12 @@ function together(comments: Comment[]): Comment[] {
   return out;
 }
 
-/** What the author wrote below a post, without the lines that only say that it was edited. */
+/** What the author wrote below a post, without the lines that say that it was edited. */
 export const additions = (later: ReadAnswer["later"]): ReadAnswer["later"] =>
-  later.filter(({ text }) => !/^※ 編輯: [^\n]*$/.test(text)).map(({ after, text }) => ({ after, text: `(the author added:) ${text}` }));
+  later.flatMap(({ after, text }) => {
+    const own = text.replace(/^※ 編輯: .*$/gm, "").trim();
+    return own ? [{ after, text: `(the author added:) ${own}` }] : [];
+  });
 
 /** The comments of one page, with the days between them, and what the author wrote in between. */
 export function commentLines({ comments, commentsFrom, commentsFound, counts, later }: ReadAnswer): string[] {

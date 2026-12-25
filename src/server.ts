@@ -161,6 +161,7 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
       return ok(
         `${found.board}: ${found.posts.length} of ${found.total} posts, ${input.popular ? "highest scores" : "newest"} first.${found.looked < found.total && input.popular ? ` Only the newest ${found.looked} were compared.` : ""} Read one as "${found.board}/<number>${query}".`,
         quoted(found.posts.map((entry) => postLine(entry)).join("\n")),
+        found.missed > 0 && `${found.missed} more couldn't be read by this version.`,
         !input.popular && found.total > found.posts.length && `Older ones: before=${oldest}`,
       );
     },

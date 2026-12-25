@@ -137,6 +137,8 @@ export class SmallBbs {
   endless = false;
   /** The score and date in a list of posts */
   dated = "112/18";
+  /** One more row in a list of posts, below the first */
+  below = "";
 
   /** Rows of the favourites and of every search for boards */
   boardRows = ["Test         測試 ◎給測試用的看板"];
@@ -164,7 +166,7 @@ export class SmallBbs {
     const searching = (words: string) => this.go(this.list(board, search || words ? "系列文章" : ""));
     const { number, author, title, aid } = POST;
     return {
-      text: () => rows(`【板主】  看板《${board}》\n[→]閱讀\n編號\n>${String(number).padStart(6)} + ${this.dated} ${author.padEnd(12)} □ ${title}`, ` ${search || "文章列表"}  (←)離開 (h)說明`),
+      text: () => rows(`【板主】  看板《${board}》\n[→]閱讀\n編號\n>${String(number).padStart(6)} + ${this.dated} ${author.padEnd(12)} □ ${title}${this.below && `\n${this.below}`}`, ` ${search || "文章列表"}  (←)離開 (h)說明`),
       key: (key) => {
         if (key === LEFT) this.go(search ? this.list(board) : this.menu());
         else if (key === "/") field("搜尋標題: ", searching);

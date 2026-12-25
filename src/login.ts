@@ -107,7 +107,8 @@ export async function handleStep(env: Env, t: Text, data: FormData): Promise<Sav
       return vault.submitCode(code);
     }
     case "others":
-      return vault.tryAgain(data.get("end") === "yes");
+      // The question about other sessions has "end", the one about a lock doesn't
+      return vault.tryAgain(data.get("end") === "yes", !data.has("end"));
     default:
       return null;
   }

@@ -301,19 +301,19 @@ export class PttAccount {
 
   /** Signs in with the saved login and a code for the second step. */
   submitCode(code: string): Promise<Saved> {
-    return this.again({ code });
+    return this.again({ code, evenLocked: false });
   }
 
-  /** The person says that this server may try again, whatever stopped it. */
-  tryAgain(endOtherSessions = false): Promise<Saved> {
-    return this.again({ endOtherSessions });
+  /** The person says that this server may try again. `evenLocked`: they were told about the lock. */
+  tryAgain(endOtherSessions = false, evenLocked = !endOtherSessions): Promise<Saved> {
+    return this.again({ endOtherSessions, evenLocked });
   }
 
-  private again(o: { code?: string; endOtherSessions?: boolean }): Promise<Saved> {
+  private again(o: { code?: string; endOtherSessions?: boolean; evenLocked: boolean }): Promise<Saved> {
     this.trying = this.once(this.trying, JSON.stringify(o), async () => {
       if (this.session?.open) return { ok: true };
-      if (o.code !== undefined) {
-        // Its form can be open since before a lock. Only "Try now" is the person's word to go on.
+      if (!o.evenLocked) {
+        // The form can be open since before the lock
         await this.ended();
         const locked = await this.lock();
         if (locked) return locked;

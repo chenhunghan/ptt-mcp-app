@@ -23,7 +23,7 @@ const RULES = [
   ["one thing at a time", "src/account.ts", `const done = this.queue.then(step);`, `const done = Promise.resolve().then(step);`, "server/account", "is shared by everyone, for one thing at a time"],
   ["an unused connection ends", "src/account.ts", `const timer = setTimeout(`, `const timer = undefined as never; void (`, "server/account", "stays for a while after the last use, then says goodbye"],
 
-  ["a lock: also for a code from an open form", "src/account.ts", `        await this.ended();\n        const locked = await this.lock();\n        if (locked) return locked;`, ``, "server/account", "isn't tried with a code while the account is locked, from a form that was still open"],
+  ["a lock: also for a form that was still open", "src/account.ts", `        await this.ended();\n        const locked = await this.lock();\n        if (locked) return locked;`, ``, "server/account", "isn't tried while the account is locked, from a form that was still open"],
   ["a lock: kept", "src/account.ts", `if (hold) throw new NotNow(`, `if (false) throw new NotNow(`, "server/account", LOCKED],
   ["a lock: as long as PTT says", "src/account.ts", `const wait = err.wait ?? HOLDS[err.code];`, `const wait = HOLDS[err.code];`, "server/account", LOCKED],
   ["a lock: also when the login is saved again", "src/account.ts", `if (!hold || !LOCKS.has(hold.code)) return null;`, `return null;`, "server/account", LOCKED],
@@ -53,7 +53,7 @@ const RULES = [
   ["writes: a page that comes late isn't their answer", "src/ptt/session.ts", `options.plain || screen.clears >= own || (before !== undefined && text !== before)`, `true`, "server/unsure", "isn't mistaken for the answer to what's typed next (ptt_send_mail, PTT refuses it)"],
   ["writes: sent once", "src/ptt/notice.ts", `return await session.step(keys, expected, { plain });`, `return await session.step(keys, expected, { plain }).catch(() => session.step(keys, expected, { plain }));`, "ptt/writing", "is reported as unknown, and sent once (silentAfter)"],
   ["writes: not repeated by the server", "src/account.ts", `        const locked = err instanceof NotNow`, `        if (WRITES.has(name)) await this.tasks[name]({ session: this.session!, me: "" }, input).catch(() => undefined);\n        const locked = err instanceof NotNow`, "server/account", "isn't repeated when nobody knows whether it went through"],
-  ["writes: a deleted mail is the right one", "src/ptt/mail.ts", `if (!bareTitle(title) || !same) {`, `if (false) {`, "server/tools", "sends a mail, and deletes one only under its title"],
+  ["writes: a deleted mail is the right one", "src/ptt/mail.ts", `if (!bareTitle(title) || bareTitle(mail.title) !== bareTitle(title)) {`, `if (false) {`, "server/tools", "sends a mail, and deletes one only under its title"],
   ["writes: a deleted mail has the number it was shown with", "src/tasks.ts", `for (const number of numbers) if (number >= index) numbers.delete(number);`, ``, "server/mails", "never takes another one of the same title, whose number moved: in one go"],
   ["writes: never by a number that moves", "src/post-ref.ts", `if ("aid" in ref) return ref;`, `if (ref) return ref as never;`, "server/words", "turns away what isn't one, and a number where something is changed"],
 

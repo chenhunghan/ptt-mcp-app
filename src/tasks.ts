@@ -32,6 +32,8 @@ export interface PostsAnswer {
   looked: number;
   /** There are posts, in a form that isn't known */
   unreadable?: true;
+  /** So many of those looked at couldn't be read */
+  missed: number;
 }
 
 export interface BoardAnswer extends BoardInfo {
@@ -132,7 +134,7 @@ export function createTasks(now: () => number = Date.now): Tasks {
     const found = total ? await postsInRange(session, to - looked + 1, to) : [];
     if (popular) found.sort((a, b) => scoreOf(b) - scoreOf(a) || b.index! - a.index!);
     else found.reverse();
-    return { board, posts: found.slice(0, count), by, total, looked, ...((unreadable || (total > 0 && !found.length)) && { unreadable: true }) };
+    return { board, posts: found.slice(0, count), by, total, looked, missed: looked - found.length, ...((unreadable || (total > 0 && !found.length)) && { unreadable: true }) };
   }
 
   return {

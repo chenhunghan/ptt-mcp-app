@@ -270,12 +270,14 @@ describe("two-step sign-in", () => {
     expect(await it.use()).toMatchObject({ ok: false, code: "needs_two_factor" });
   });
 
-  it("isn't tried with a code while the account is locked, from a form that was still open", async () => {
+  it("isn't tried while the account is locked, from a form that was still open", async () => {
     const it = await loggedIn();
     it.ptt.hangsUpWith = LOCKED;
     expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
     it.ptt.hangsUpWith = undefined;
     expect(await soon(it.account.submitCode("123456"))).toMatchObject({ ok: false, code: "account_locked", waitMs: expect.any(Number) });
+    // Nor from the question about too many sessions
+    for (const end of [true, false]) expect(await soon(it.account.tryAgain(end, false))).toMatchObject({ ok: false, code: "account_locked" });
     expect(it.ptt.signIns).toHaveLength(1);
   });
 });
