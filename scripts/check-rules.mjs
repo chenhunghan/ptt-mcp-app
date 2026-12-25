@@ -19,7 +19,7 @@ const RULES = [
   ["sign-ins: a limit for the day", "src/account.ts", `rateLimits([SIGN_INS.hour, SIGN_INS.day])`, `rateLimits([SIGN_INS.hour])`, "server/account", "counts them for the day too"],
   ["sign-ins: a double click is one", "src/account.ts", `if (last?.form === form && this.now() < last.until) return last;`, ``, "server/account", "is one sign-in after a double click"],
   ["sign-ins: a double click is one, also to try again", "src/account.ts", `this.once(this.trying, `, `this.once(null, `, "server/account", "is tried again once after a double click, whatever PTT says"],
-  ["one connection for everyone", "src/account.ts", `if (this.session?.open) return this.session;`, ``, "server/account", "is shared by everyone, for one thing at a time"],
+  ["one connection for everyone", "src/account.ts", `if (this.session?.open && !doubtful) return this.session;`, ``, "server/account", "is shared by everyone, for one thing at a time"],
   ["one thing at a time", "src/account.ts", `const done = this.queue.then(step);`, `const done = Promise.resolve().then(step);`, "server/account", "is shared by everyone, for one thing at a time"],
   ["an unused connection ends", "src/account.ts", `this.idle = setTimeout(`, `this.idle ??= undefined as never; void (`, "server/account", "stays for a while after the last use, then says goodbye"],
 
