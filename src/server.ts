@@ -185,7 +185,7 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
       const total = counts.推 + counts.噓 + counts["→"];
       return ok(
         `${found.url ?? found.board}${total ? `, ${total} comments: 推 ${counts.推}, 噓 ${counts.噓}, → ${counts["→"]}` : ", no comments"}`,
-        quoted([...(showsText ? [...head, found.body] : [found.title]), ...(comments.length ? [`Comments${by ? ` by ${by}` : ""}:`, ...commentLines(found)] : [])].join("\n")),
+        quoted([...(showsText ? [...head, found.body] : [found.title]), ...(comments.length ? [`Comments${by ? ` by ${by}` : ""}:`] : []), ...commentLines(found)].join("\n")),
         showsText && textEnd < textLength && `The text goes on: text_from=${textEnd} (of ${textLength} characters)`,
         last < commentsFound ? `Shown: comments ${commentsFrom + 1}–${last} of ${commentsFound}. More: comments_from=${last + 1}` : by && !commentsFound && `No comments by ${by}.`,
         found.cut && "The post is longer than this server reads. The rest is at the link.",

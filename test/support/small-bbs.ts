@@ -126,6 +126,9 @@ export class SmallBbs {
     T: () => this.menu("聊天說話", { Q: () => this.field("請輸入使用者代號: ", (id) => this.go(this.notice(`《ＩＤ暱稱》${id} (測試)《登入次數》1 次\n《個人名片》`, ANY_KEY, () => this.menu("聊天說話", {})))) }),
   };
 
+  /** What stands in a post below its title, with PTT's lines and the comments */
+  text = "文字";
+
   /** Rows of the favourites and of every search for boards */
   boardRows = ["Test         測試 ◎給測試用的看板"];
   /** Names it offers while a board's name is typed */
@@ -158,7 +161,7 @@ export class SmallBbs {
         else if (key === "Z") field("搜尋推文數: ", searching);
         else if (key === "#") field("搜尋文章代碼(AID): #", () => this.go(same()));
         else if (/\d/.test(key)) field(`跳至第幾項: ${key}`, () => this.go(same()));
-        else if (key === "\r") this.go(this.notice(` 作者  ${author}\n 標題  ${title}\n\n文字`, "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~04 行  (←)離開 (h)說明", same));
+        else if (key === "\r") this.go(this.notice(` 作者  ${author}\n 標題  ${title}\n\n${this.text}`, "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~04 行  (←)離開 (h)說明", same));
         else if (key === "Q") this.go(this.notice(`文章代碼(AID): #${aid} (${board})`, ANY_KEY, same));
         else if (key === "i") this.go(this.notice("看板設定與管理\n看板名稱: Test  板主: (無)", " 看板資訊  (←)離開", same));
         else if (key === "d") {
