@@ -125,7 +125,7 @@ export function createTasks(now: () => number = Date.now): Tasks {
   const mailsOf = (me: string) => (shownTo.me === me ? shownTo : (shownTo = { me, numbers: new Set<number>() })).numbers;
 
   async function posts(session: Session, { board: name, by, count, before, since, until, popular }: PostsInput): Promise<PostsAnswer> {
-    const { board, last, unreadable } = await openList(session, name, by);
+    const { board, last } = await openList(session, name, by);
     let to = Math.min(last, (before ?? Infinity) - 1);
     if (until !== undefined && to > 0) to = Math.min(to, ((await firstPostSince(session, until, last)) ?? last + 1) - 1);
     const first = since === undefined || to < 1 ? 1 : ((await firstPostSince(session, since, last)) ?? last + 1);
@@ -134,7 +134,8 @@ export function createTasks(now: () => number = Date.now): Tasks {
     const found = total ? await postsInRange(session, to - looked + 1, to) : [];
     if (popular) found.sort((a, b) => scoreOf(b) - scoreOf(a) || b.index! - a.index!);
     else found.reverse();
-    return { board, posts: found.slice(0, count), by, total, looked, missed: looked - found.length, ...((unreadable || (total > 0 && !found.length)) && { unreadable: true }) };
+    // Not an error: that would end the connection, and the next use would sign in again
+    return { board, posts: found.slice(0, count), by, total, looked, missed: looked - found.length, ...(total > 0 && !found.length && { unreadable: true }) };
   }
 
   return {

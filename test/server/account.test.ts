@@ -553,6 +553,18 @@ describe("a PTT that hangs up while nobody uses it", () => {
     full.mockRestore();
     expect(await next.use()).toMatchObject({ ok: false, code: "account_locked" });
     expect(next.ptt.signIns).toHaveLength(1);
+    // Nor when it comes at the sign-in
+    const third = await loggedIn();
+    await rest(third);
+    third.ptt.refusal = LOCKED;
+    const none = vi.spyOn(third.storage, "put").mockImplementation(async (key) => {
+      if (key === "hold") throw new Error("full");
+    });
+    await soon(third.account.run("user", { id: "friend" }).catch(() => undefined));
+    none.mockRestore();
+    const { connections } = third.ptt;
+    expect(await third.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(third.ptt.connections).toBe(connections);
     expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
     expect(it.ptt.signIns).toHaveLength(1);
   });

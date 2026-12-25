@@ -32,6 +32,10 @@ describe("a post", () => {
     expect(second).not.toContain("六點一起吃嗎");
   });
 
+  it("leaves out what its author added when no comments are asked for", async () => {
+    expect(await read(`${OWN}\n${ADDED}\n${COMMENT}`, { comments_count: 0 })).not.toContain("the author added");
+  });
+
   it("isn't said to have no comments when it isn't known where they start", async () => {
     // Its author can take PTT's lines out, and the comments are read as text
     const answer = await read(`六點一起吃嗎\n${COMMENT}`);
@@ -66,9 +70,14 @@ describe("a list of posts", () => {
     // Only the newest one. There's no post 1 on this small BBS either
     bbs.below = "      3 + 112-18 friend       □ 別的";
     expect((await call("ptt_posts", { board: "Test" })).text).toMatch(/^Test: 1 of 3 posts[^]*\n2 more couldn't be read by this version\./);
+    // All were looked at, so there are no older ones to ask for
+    expect((await call("ptt_posts", { board: "Test" })).text).not.toContain("before=");
     bbs.below = "";
     // Only the page with the older ones
     Object.defineProperty(bbs, "dated", { get: () => (/\$[^$]*\d\r[^$]*$/.test(bbs.typed) ? "12-18 " : "112/18") });
     expect((await call("ptt_posts", { board: "Test", before: 2 })).text).toBe("This version can't read PTT's list of posts on Test.");
+    // Only the page with the newest ones
+    Object.defineProperty(bbs, "dated", { get: () => (/\$[^$]*\d\r[^$]*$/.test(bbs.typed) ? "112/18" : "12-18 ") });
+    expect((await call("ptt_posts", { board: "Test", before: 3 })).text).toMatch(/^Test: 1 of /);
   });
 });

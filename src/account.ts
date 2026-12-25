@@ -242,7 +242,10 @@ export class PttAccount {
       return session;
     } catch (err) {
       session.close();
+      // If a lock can't be written down, the next use finds it here
+      this.session = session;
       if (err instanceof PttError) await this.leaveAlone(err);
+      this.session = null;
       throw err;
     }
   }
