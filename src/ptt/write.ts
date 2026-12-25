@@ -33,8 +33,7 @@ export class TemplateNotFilled extends PttError {
 export async function typeText(session: Session, text: string): Promise<void> {
   // With automatic indenting on, every line would start further to the right
   if (/[│║][aA]I[pP]/.test(session.text)) await session.step(press`\x1bI`, { editor: EDITOR });
-  const lines = text.split("\n").map((line) => press`${line}`);
-  await session.step(lines.reduce((above, line) => press`${above}${KEY.enter}${line}`), { editor: EDITOR });
+  await session.step(KEY.enter.between(text.split("\n")), { editor: EDITOR });
   await session.step(KEY.ctrlX, { save: SAVE });
 }
 

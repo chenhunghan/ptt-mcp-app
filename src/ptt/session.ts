@@ -25,6 +25,11 @@ export class Keys {
     return new Keys(this.#typed.repeat(times));
   }
 
+  /** These texts, with this key from one to the next: the lines of a text, with Enter. */
+  between(texts: string[]): Keys {
+    return new Keys(texts.map((text) => noKeys(text)).join(this.#typed));
+  }
+
   toString(): string {
     return this.#typed;
   }

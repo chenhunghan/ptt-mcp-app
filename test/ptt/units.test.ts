@@ -32,6 +32,7 @@ describe("text to type", () => {
     for (const key of KEYS) {
       for (const text of [key, `x${key}y`, `x${key}`]) {
         expect(() => press`/${text}${KEY.enter}`, JSON.stringify(text)).toThrow(/would press keys/);
+        expect(() => KEY.enter.between(["x", text]), JSON.stringify(text)).toThrow(/would press keys/);
         await expect(session.step(text, { any: () => true }), JSON.stringify(text)).rejects.toThrow(/would press keys/);
       }
     }
@@ -40,6 +41,7 @@ describe("text to type", () => {
     for (const number of [1e25, Infinity, NaN, 1.5]) expect(() => press`${number}`).toThrow(/too long number/);
     expect(typed).toBe("");
     expect(String(press`/${"晚餐 [1] (a/b)?"}${KEY.enter}${-20}`)).toBe("/晚餐 [1] (a/b)?\r-20");
+    expect(String(KEY.enter.between(["一", "", "二"]))).toBe("一\r\r二");
   });
 
   it("holds no key after it became Big5 either", () => {
