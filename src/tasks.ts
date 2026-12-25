@@ -1,6 +1,8 @@
 /** What this server does on PTT, one function for each thing a tool needs. Runs where the connection is. */
 import { boardInfo, boardNames, favouriteBoards, openBoard, searchBoards, type BoardEntry, type BoardInfo, type Search } from "./ptt/board.ts";
 import { comment } from "./ptt/comment.ts";
+import { PttError } from "./ptt/errors.ts";
+import { additions } from "./format.ts";
 import { firstPostSince, openList, pinnedPosts, postsInRange, type PostEntry, type PostRef } from "./ptt/list.ts";
 import { deleteMail, listMails, type Mail, type Mailbox, type MailEntry, readMail, sendMail } from "./ptt/mail.ts";
 import { type Comment, type Post, readPost } from "./ptt/read.ts";
@@ -28,6 +30,10 @@ export interface PostsAnswer {
   /** How many posts there are in this range, and how many of them were looked at for the most popular */
   total: number;
   looked: number;
+  /** There are posts, in a form that isn't known */
+  unreadable?: true;
+  /** So many of those looked at couldn't be read */
+  missed: number;
 }
 
 export interface BoardAnswer extends BoardInfo {
@@ -63,7 +69,8 @@ export interface TaskInputs {
   post: NewPost;
   reply: { board: string; aid: string; text: string };
   deletePost: { board: string; aid: string };
-  mails: { count: number; before?: number };
+  /** `shown`: the person's assistant sees their numbers, and can use them */
+  mails: { count: number; before?: number; shown?: boolean };
   mail: { index: number };
   sendMail: { to: string; title: string; text: string };
   deleteMail: { index: number; title: string };
@@ -71,7 +78,8 @@ export interface TaskInputs {
 }
 
 export interface TaskAnswers {
-  boards: { boards: (BoardEntry & { folder?: string })[]; names: string[] };
+  /** `more`: some were left out */
+  boards: { boards: (BoardEntry & { folder?: string })[]; names: string[]; more: boolean };
   board: BoardAnswer;
   posts: PostsAnswer;
   read: ReadAnswer;
@@ -96,6 +104,8 @@ export const WRITES = new Set<TaskName>(["comment", "post", "reply", "deletePost
 const POPULAR = 10;
 /** A page of PTT's list has about 96 posts: at most this many are looked at to sort them */
 const LOOK_AT = 480;
+const MOST_FOUND = 50;
+const MOST_FAVOURITES = 300;
 const KEEP_POST_MS = 10 * 60_000;
 
 /** A score as PTT shows it, as a number: 爆 is 100 or more, X3 is -30 or less. */
@@ -110,6 +120,9 @@ export function createTasks(now: () => number = Date.now): Tasks {
   /** Posts read just before, for their further pages */
   const read = new Map<string, { at: number; post: Post }>();
   const forget = <T>(task: Promise<T>) => task.finally(() => read.clear());
+  /** Numbers of one person's mails that were shown and are still right. PTT gives a mail nothing else that names it. */
+  let shownTo = { me: "", numbers: new Set<number>() };
+  const mailsOf = (me: string) => (shownTo.me === me ? shownTo : (shownTo = { me, numbers: new Set<number>() })).numbers;
 
   async function posts(session: Session, { board: name, by, count, before, since, until, popular }: PostsInput): Promise<PostsAnswer> {
     const { board, last } = await openList(session, name, by);
@@ -121,14 +134,17 @@ export function createTasks(now: () => number = Date.now): Tasks {
     const found = total ? await postsInRange(session, to - looked + 1, to) : [];
     if (popular) found.sort((a, b) => scoreOf(b) - scoreOf(a) || b.index! - a.index!);
     else found.reverse();
-    return { board, posts: found.slice(0, count), by, total, looked };
+    // Not an error: that would end the connection, and the next use would sign in again
+    return { board, posts: found.slice(0, count), by, total, looked, missed: looked - found.length, ...(total > 0 && !found.length && { unreadable: true }) };
   }
 
   return {
     async boards({ session }, { search }) {
-      if (!search) return { boards: await favouriteBoards(session), names: [] };
-      const names = await boardNames(session, search);
-      return { boards: await searchBoards(session, search), names: names.slice(0, 50) };
+      const most = search ? MOST_FOUND : MOST_FAVOURITES;
+      const names = search ? await boardNames(session, search) : [];
+      // One more than shown tells whether there are more
+      const boards = search ? await searchBoards(session, search, most + 1) : await favouriteBoards(session, most + 1);
+      return { boards: boards.slice(0, most), names: names.slice(0, most), more: boards.length > most || names.length > most };
     },
 
     async board({ session }, { board }) {
@@ -159,10 +175,12 @@ export function createTasks(now: () => number = Date.now): Tasks {
       const counts = { 推: 0, 噓: 0, "→": 0 };
       for (const { kind } of kept.comments) counts[kind]++;
       const from = wanted.from < 0 ? Math.max(0, chosen.length + wanted.from) : Math.min(wanted.from, chosen.length);
+      // Without comments to stand between, what the author added goes on where the text ends
+      const body = kept.comments.length ? kept.body : [kept.body, ...additions(kept.later).map(({ text }) => text)].join("\n");
       return {
         ...kept,
-        body: kept.body.slice(text.from, text.from + text.count),
-        textLength: kept.body.length,
+        body: body.slice(text.from, text.from + text.count),
+        textLength: body.length,
         comments: chosen.slice(from, from + wanted.count),
         commentsFrom: from,
         commentsFound: chosen.length,
@@ -174,13 +192,27 @@ export function createTasks(now: () => number = Date.now): Tasks {
     post: ({ session, me }, input) => forget(post(session, me, input)),
     reply: ({ session, me }, { board, aid, text }) => forget(reply(session, me, board, aid, text)),
     deletePost: ({ session, me }, { board, aid }) => forget(deletePost(session, me, board, aid)),
-    mails: ({ session }, { count, before }) => listMails(session, count, before),
-    mail: ({ session }, { index }) => readMail(session, index),
+    async mails({ session, me }, { count, before, shown }) {
+      const mailbox = await listMails(session, count, before);
+      if (shown) for (const { index } of mailbox.mails) mailsOf(me).add(index);
+      return mailbox;
+    },
+    async mail({ session, me }, { index }) {
+      const mail = await readMail(session, index);
+      mailsOf(me).add(index);
+      return mail;
+    },
     sendMail: async ({ session }, { to, title, text }) => {
       await sendMail(session, to, title, text);
       return null;
     },
-    deleteMail: ({ session }, { index, title }) => deleteMail(session, index, title),
+    async deleteMail({ session, me }, { index, title }) {
+      const numbers = mailsOf(me);
+      if (!numbers.has(index)) throw new PttError("changed_meanwhile", `Mail ${index} can be another one by now. Nothing was deleted. List the mails again.`);
+      // From here on those after it may have moved down
+      for (const number of numbers) if (number >= index) numbers.delete(number);
+      return deleteMail(session, index, title);
+    },
     user: ({ session }, { id }) => getUser(session, id),
   };
 }

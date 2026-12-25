@@ -63,12 +63,13 @@ function parseList(screen: Screen): PostEntry[] {
 
 const current = (screen: Screen) => parsePost(screen, screen.lines().findIndex((line, row) => row >= 3 && /^[>●]/.test(line)));
 
-/** Opens a board, or a search in it. `last` is the number of the newest post, 0 when there's none. */
+/** Opens a board, or a search in it. `last` is the number of the newest post, also of one that can't be read, and 0 when there's none. */
 export async function openList(session: Session, name: string, by: Search = {}): Promise<{ board: string; last: number; pinned: PostEntry[] }> {
   const board = await openBoard(session, name);
   if (!(await search(session, by))) return { board, last: 0, pinned: [] };
   const { posts, pinned } = await newestPosts(session);
-  return { board, last: posts.at(-1)?.index ?? 0, pinned };
+  const numbers = session.screen.lines().slice(3, -1).flatMap((line) => /^[>●]?\s*(\d+)\s/.exec(line)?.[1] ?? []);
+  return { board, last: Math.max(0, ...numbers.map(Number), ...posts.map(({ index }) => index!)), pinned };
 }
 
 /** Posts of the open list by their numbers, oldest first. */

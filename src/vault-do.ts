@@ -44,8 +44,8 @@ export class PttVault extends DurableObject<Env> {
   submitCode(code: string) {
     return this.account.submitCode(code);
   }
-  tryAgain(endOtherSessions?: boolean) {
-    return this.account.tryAgain(endOtherSessions);
+  tryAgain(endOtherSessions?: boolean, evenLocked?: boolean) {
+    return this.account.tryAgain(endOtherSessions, evenLocked);
   }
   loginInfo() {
     return this.account.loginInfo();

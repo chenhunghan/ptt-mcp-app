@@ -1,5 +1,5 @@
 import { ConnectionLost, PttError, type PttErrorCode } from "./errors.ts";
-import type { Keys, Match, Session } from "./session.ts";
+import { KEY, type Keys, type Match, type Session } from "./session.ts";
 
 /** PTT waits for any key. A long notice has no room to say so. */
 export const ANY_KEY: Match = /按任意鍵|任意鍵繼續|按空白鍵|\n ◆ [^\n]*$/;
@@ -19,6 +19,9 @@ export function refused(session: Session, fallback: string, code: PttErrorCode =
   return new PttError(code, words ? `PTT says: ${words}` : fallback);
 }
 
+const unknown = (what: string, error: unknown) =>
+  error instanceof PttError ? new PttError("result_unknown", `${what} was sent, but PTT's answer didn't arrive, so it may or may not have worked. (${error.message})`) : error;
+
 /**
  * Sends the key that makes a write final. From then on an error doesn't tell
  * whether it happened, and it must not be sent again.
@@ -35,7 +38,15 @@ export async function sendOnce<Name extends string>(
   try {
     return await session.step(keys, expected, { plain });
   } catch (error) {
-    if (!(error instanceof PttError)) throw error;
-    throw new PttError("result_unknown", `${what} was sent, but PTT's answer didn't arrive, so it may or may not have worked. (${error.message})`);
+    throw unknown(what, error);
+  }
+}
+
+/** Closes the page that comes after a write. The write is out: also when PTT hangs up before this key, nobody may say that nothing was sent. */
+export async function closePage(session: Session, what: string, expected: Record<string, Match>): Promise<void> {
+  try {
+    await session.step(KEY.space, expected);
+  } catch (error) {
+    throw unknown(what, error);
   }
 }

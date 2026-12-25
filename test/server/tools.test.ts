@@ -144,7 +144,9 @@ describe("writing", { timeout: 30_000 }, () => {
     const { call } = await reader("mails");
     expect(await call("ptt_send_mail", { to: "friend", title: "工具測試", text: "你好" })).toEqual({ error: false, text: "Sent to friend: 工具測試" });
     expect(await call("ptt_send_mail", { to: "nobodyhere", title: "工具測試", text: "你好" })).toEqual({ error: true, text: "There's no user with that name on PTT." });
+    await call("ptt_mails", { count: 30 });
     expect(await call("ptt_delete_mail", { number: 3, title: "第 4 封信" })).toMatchObject({ error: true });
+    await call("ptt_mails", { count: 30 });
     expect(await call("ptt_delete_mail", { number: 3, title: "第 3 封信" })).toEqual({ error: false, text: 'Deleted mail 3: "第 3 封信" from friend' });
   });
 });

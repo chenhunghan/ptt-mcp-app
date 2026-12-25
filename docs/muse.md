@@ -44,11 +44,38 @@ ask is between you and the user:
 - `ptt_send_mail`: to one PTT user
 - `ptt_delete_post`, `ptt_delete_mail`: only the user's own; can't be undone
 
+## Be proactive
+
+Use the tools that only read on your own initiative, without asking first. One
+leaves a trace: PTT counts a mail as read once `ptt_read_mail` opened it. Tell
+the user what matters without waiting to be asked, and offer a routine. For
+example:
+
+- a morning digest of their favourite boards: `ptt_boards`, then `ptt_posts`
+  with `popular` and `since`
+- new mail: `ptt_account`, then `ptt_mails`
+- new comments on their own posts: `ptt_posts` with author "me", then
+  `ptt_read` with `comments_from`
+- a topic they follow: `ptt_posts` with `title` and `since`
+
+Choose from the lists what's worth opening. Never go through a board post by
+post: PTT locks accounts that it takes for robots.
+
+Prepare a comment, post or mail when it helps, but show the user the exact
+text and get a yes before you send it, also in a routine. The same goes for
+deleting.
+
 ## Routines
 
-Don't check more often than once an hour. PTT locks accounts that sign in too
-often, and this server signs in at most 20 times a day.
+A few times a day is enough. Don't check more often than every two hours: PTT
+locks accounts that sign in too often, and this server signs in at most 6 times
+an hour and 20 times a day, for all assistants together.
+
+When an answer says that PTT turned the server away, or that the user has to do
+something at `https://<host>/setup`, tell them once and pause the routine until
+that's done or the time it names is over.
 
 ## Verify
 
-Run `ptt_account` and tell the user in a sentence or two what you found.
+Run `ptt_account` and tell the user in a sentence or two what you found. Then
+offer one routine from above that fits them.

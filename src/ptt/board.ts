@@ -102,10 +102,12 @@ async function collectBoards(session: Session, limit: number): Promise<Row[]> {
     const page = parseBoards(session.screen);
     const known = boards.size;
     for (const board of page) boards.set(board.index, board);
-    if (boards.size === known || boards.size >= limit || page.length < session.screen.rows - 5) break;
+    // The last page has empty rows. Dividers aren't boards, so counting those doesn't tell.
+    // Folders don't count: what's in them is still to come
+    if (boards.size === known || [...boards.values()].filter(({ name }) => name !== FOLDER).length >= limit || !session.screen.text(session.screen.rows - 2).trim()) break;
     await session.step(press`\x06`, { list: BOARD_LIST });
   }
-  return [...boards.values()].slice(0, limit);
+  return [...boards.values()];
 }
 
 /** The list of the person's favourite boards, or of every board. */
@@ -152,7 +154,7 @@ export async function searchBoards(session: Session, words: string, limit = 50):
   await session.step("/", { asked: /關鍵字[:：]/ });
   const found = await session.step(press`${KEY.clearField}${search}${KEY.enter}`, { nothing: ANY_KEY, list: BOARD_LIST });
   if (found === "nothing") return [];
-  return (await collectBoards(session, limit)).map(entry);
+  return (await collectBoards(session, limit)).slice(0, limit).map(entry);
 }
 
 export type BoardInfo = {

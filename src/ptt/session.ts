@@ -73,6 +73,8 @@ export type SessionOptions = {
   settle?: number;
   /** The least time from one round of keys to the next. */
   pace?: number | undefined;
+  /** Called when the connection ends. */
+  ended?: () => void;
 };
 
 // PTT accepts 24 to 100 rows. More rows mean fewer questions for the same text.
@@ -105,7 +107,13 @@ export class Session {
   private readonly timeout: number;
   private readonly settle: number;
   private readonly pace: number;
+  private readonly ended: (() => void) | undefined;
   private typedAt = -Infinity;
+  /** The page that was read last */
+  private read: string | undefined;
+  /** How many full redraws there will have been once all that were asked for are there, and until when those may still come */
+  private due = 0;
+  private late = -Infinity;
 
   constructor(connect: Connect, options: SessionOptions = {}) {
     this.connect = connect;
@@ -114,6 +122,7 @@ export class Session {
     this.timeout = options.timeout ?? TIMEOUT;
     this.settle = options.settle ?? SETTLE;
     this.pace = options.pace ?? PACE;
+    this.ended = options.ended;
   }
 
   get open(): boolean {
@@ -131,6 +140,7 @@ export class Session {
       closed: () => {
         this.lost = true;
         this.wake();
+        this.ended?.();
       },
     });
     this.transport.send(windowSize(80, this.screen.rows));
@@ -144,13 +154,18 @@ export class Session {
 
   /** Waits until it isn't too soon for the next keys. */
   async pause(): Promise<void> {
-    const rest = this.typedAt + this.pace - Date.now();
+    // Never longer, also when the clock was put back
+    const rest = Math.min(this.pace, this.typedAt + this.pace - Date.now());
     if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest));
   }
 
   /**
    * Sends keys and waits until one of the expected screens is there. Says which,
    * the first in the list when several match. A string is text, also here.
+   *
+   * After a slow answer, the page that was asked for again can come once these
+   * keys are sent. It's the page before once more, so that isn't their answer
+   * until as many pages came as were asked for.
    */
   async step<Name extends string>(keys: Keys | string, expected: Record<Name, Match>, options: StepOptions = {}): Promise<Name> {
     const { transport, screen } = this;
@@ -158,23 +173,36 @@ export class Session {
     if (typed) await this.pause();
     if (!transport || this.lost) throw new ConnectionLost();
     const { clears, redraws } = screen;
+    const sent = Date.now();
+    const before = this.read;
+    this.read = undefined;
+    const own = (sent < this.late ? Math.max(this.due, clears) : clears) + 1;
     if (typed) {
       transport.send(this.bytes(typed));
-      this.typedAt = Date.now();
+      this.typedAt = sent;
+      if (!options.plain) this.due = own;
     }
 
-    const deadline = Math.min(this.deadline, Date.now() + (options.timeout ?? this.timeout));
-    let heard = Date.now();
-    let asked = Date.now();
+    const deadline = Math.min(this.deadline, sent + (options.timeout ?? this.timeout));
+    let heard = sent;
+    let asked = sent;
+    let again = 0;
     let unknown = false;
     for (;;) {
+      this.late = asked + (Date.now() - sent) + ASK_AGAIN;
       if ((options.plain || screen.clears > clears) && !screen.drawing) {
         // Some pages have no last row to go by: then a pause has to tell. PTT
         // hangs up right after some, such as the one about a locked account.
         const complete = this.lost || (!options.plain && (screen.redraws > redraws || screen.finished));
-        if (complete || Date.now() - heard >= this.settle) {
+        const text = screen.toString();
+        const answers = options.plain || screen.clears >= own || (before !== undefined && text !== before);
+        if (answers && (complete || Date.now() - heard >= this.settle)) {
           const found = (Object.keys(expected) as Name[]).find((name) => [screen, this.other].some((page) => page && matches(page, expected[name])));
-          if (found) return found;
+          if (found) {
+            this.read = text;
+            this.due = Math.min(this.due, screen.clears + again);
+            return found;
+          }
           unknown = true;
         }
       }
@@ -188,6 +216,8 @@ export class Session {
       // PTT forgets keys pressed while it was busy. This one only draws again.
       if (!options.plain && now - heard >= ASK_AGAIN && now - asked >= ASK_AGAIN) {
         transport.send(this.bytes(String(KEY.redraw)));
+        this.due++;
+        again++;
         asked = now;
       }
       const rest = this.settle - (now - heard);

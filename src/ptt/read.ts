@@ -28,6 +28,8 @@ export type Post = {
   body: string;
   ip: string | undefined;
   comments: Comment[];
+  /** Whether PTT's lines, which the comments follow, were found. If not, comments stand in the text or weren't reached. */
+  commentsKnown: boolean;
   /** What the author added below the comments, and edits, with the number of comments before each. */
   later: { after: number; text: string }[];
   /** The post is longer than what was read. */
@@ -147,7 +149,7 @@ export function parsePostText(lines: string[], board: string, aid?: string, cut 
   while (body.length && !body.at(-1)!.trim()) body.pop();
   if (body.at(-1) === "--") body.pop();
   const ip = station < 0 ? undefined : /來自: (\S+)/.exec(lines[station]!)?.[1];
-  return { board, aid: code, url: code && urlOf(board, code), ...header, body: body.join("\n").trim(), ip, comments, later, cut };
+  return { board, aid: code, url: code && urlOf(board, code), ...header, body: body.join("\n").trim(), ip, comments, commentsKnown: address >= 0, later, cut };
 }
 
 export async function readPost(session: Session, ref: PostRef): Promise<Post> {

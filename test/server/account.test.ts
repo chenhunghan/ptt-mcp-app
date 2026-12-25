@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PttAccount } from "../../src/account.ts";
+import { PttAccount, type Saved } from "../../src/account.ts";
 import { Sealer } from "../../src/crypto.ts";
 import { PttError } from "../../src/ptt/index.ts";
 import type { Tasks } from "../../src/tasks.ts";
@@ -21,17 +21,26 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 function setUp() {
   const ptt = new Imitation();
   const storage = new MemoryStorage();
-  const atWork = { now: 0, most: 0, writes: 0, failWith: undefined as PttError | undefined };
+  const atWork = { now: 0, most: 0, writes: 0, failWith: undefined as Error | undefined, lastWords: "", hangsUpAfter: false };
   type On = Parameters<Tasks["user"]>[0];
   const tasks = {
     user: async ({ session }: On, { id }: { id: string }) => {
       atWork.most = Math.max(atWork.most, ++atWork.now);
       await session.step("", { menu: "主功能表" }).finally(() => atWork.now--);
+      if (atWork.hangsUpAfter) {
+        ptt.drop();
+        // Something that the answer can do without
+        await session.step("", { menu: "主功能表" }).catch(() => undefined);
+      }
       return { id };
     },
     sendMail: async ({ session }: On) => {
       atWork.writes++;
       await session.step("", { menu: "主功能表" });
+      if (atWork.lastWords) {
+        ptt.drop(atWork.lastWords);
+        await session.step("", { menu: "主功能表" }).catch(() => undefined);
+      }
       if (atWork.failWith) throw atWork.failWith;
       return null;
     },
@@ -73,6 +82,19 @@ describe("one connection", () => {
     expect(it.ptt.goodbyes).toBe(1);
     expect((await it.use()).ok).toBe(true);
     expect(it.ptt.signIns).toHaveLength(2);
+  });
+
+  it("ends also when the computer's clock is put back meanwhile", async () => {
+    for (const ms of [5, 10 * MINUTE]) {
+      const it = await loggedIn();
+      await pass(MINUTE);
+      vi.setSystemTime(Date.now() - ms);
+      await rest(it);
+    }
+    const it = await loggedIn();
+    vi.setSystemTime(Date.now() - HOUR);
+    await pass(6 * MINUTE);
+    await vi.waitFor(() => expect(it.ptt.open).toBe(0));
   });
 
   it("is made again when it broke off, or died without a word", async () => {
@@ -127,6 +149,24 @@ describe("the limit on sign-ins", () => {
     expect((await it.use()).ok).toBe(true);
   });
 
+  it("leaves the connection alone when a login is saved and there's none left", async () => {
+    const it = await loggedIn();
+    for (let i = 0; i < 5; i++) {
+      it.ptt.drop();
+      await pass(3 * MINUTE);
+      expect((await it.use()).ok).toBe(true);
+    }
+    expect(await it.account.status()).toMatchObject({ signInsLeft: { hour: 0 } });
+    expect(await soon(it.account.saveLogin(READER))).toMatchObject({ ok: false, code: "limited" });
+    expect((await it.use()).ok).toBe(true);
+    expect([it.ptt.open, it.ptt.signIns.length]).toEqual([1, 6]);
+    // It still ends when nobody uses it
+    await rest(it);
+    // One that can be made counts once, also when it fails
+    expect(await soon(it.account.saveLogin({ id: "reader", password: "wrong" }))).toMatchObject({ code: "wrong_password" });
+    expect(await it.account.status()).toMatchObject({ signInsLeft: { hour: 5 } });
+  });
+
   it("counts them for the day too", async () => {
     const it = await loggedIn();
     for (let i = 1; i < 20; i++) {
@@ -172,6 +212,21 @@ describe("when PTT turns the account away", () => {
     it.ptt.refusal = undefined;
     expect(await soon(it.account.tryAgain())).toEqual({ ok: true });
     expect((await it.use()).ok).toBe(true);
+  });
+
+  it.each(["overloaded", "no connection"])("keeps to the lock when an earlier try didn't tell whether it's over (%s)", async (how) => {
+    const it = await loggedIn();
+    await rest(it);
+    it.ptt.refusal = LOCKED;
+    await it.use();
+    if (how === "overloaded") it.ptt.refusal = "系統過載, 請稍後再來";
+    else it.ptt.down = true;
+    expect((await soon(it.account.tryAgain())).ok).toBe(false);
+    it.ptt.down = false;
+    await pass(HOUR);
+    const { connections } = it.ptt;
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.connections).toBe(connections);
   });
 
   it("never sends a refused password again by itself", async () => {
@@ -233,6 +288,17 @@ describe("two-step sign-in", () => {
     await rest(it);
     expect(await it.use()).toMatchObject({ ok: false, code: "needs_two_factor" });
   });
+
+  it("isn't tried while the account is locked, from a form that was still open", async () => {
+    const it = await loggedIn();
+    it.ptt.hangsUpWith = LOCKED;
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    it.ptt.hangsUpWith = undefined;
+    expect(await soon(it.account.submitCode("123456"))).toMatchObject({ ok: false, code: "account_locked", waitMs: expect.any(Number) });
+    // Nor from the question about too many sessions
+    for (const end of [true, false]) expect(await soon(it.account.tryAgain(end, false))).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.signIns).toHaveLength(1);
+  });
 });
 
 describe("the login", () => {
@@ -246,6 +312,17 @@ describe("the login", () => {
     expect(JSON.stringify([...it.storage.data])).not.toMatch(/reader|test1234/);
   });
 
+  it("can be opened again once the key for it can be had again", async () => {
+    let fails = true;
+    const sealer = new Sealer(async () => {
+      if (fails) throw new Error("Durable Object reset because its code was updated.");
+      return "a".repeat(64);
+    });
+    await expect(sealer.seal("login", READER)).rejects.toThrow("reset");
+    fails = false;
+    expect(await sealer.open("login", await sealer.seal("login", READER))).toEqual(READER);
+  });
+
   it("goes on with the saved one when a new one is refused", async () => {
     const it = await loggedIn();
     expect(await soon(it.account.saveLogin({ id: "friend", password: "wrong" }))).toMatchObject({ ok: false, code: "wrong_password" });
@@ -253,10 +330,90 @@ describe("the login", () => {
     expect((await it.use()).ok).toBe(true);
   });
 
+  it.each([
+    ["帳號資料異常或已被停權", "account_suspended"],
+    ["您的註冊申請單尚在處理中", "account_incomplete"],
+    ["密碼不對或無此帳號", "wrong_password"],
+  ])("goes on with the saved one when PTT turns another account away: %s", async (refusal, code) => {
+    const it = await loggedIn();
+    it.ptt.refusal = refusal;
+    expect(await soon(it.account.saveLogin({ id: "stranger", password: "test1234" }))).toMatchObject({ ok: false, code });
+    it.ptt.refusal = undefined;
+    expect(await it.account.loginInfo()).toMatchObject({ id: "reader", hold: null });
+    expect((await it.use()).ok).toBe(true);
+    // For the saved one itself it's true, however its name is written
+    it.ptt.refusal = refusal;
+    expect(await soon(it.account.saveLogin({ id: " READER ", password: "changed1" }))).toMatchObject({ ok: false, code });
+    it.ptt.refusal = undefined;
+    const { connections } = it.ptt;
+    expect(await it.use()).toMatchObject(code === "wrong_password" ? { ok: true } : { ok: false, code });
+    expect(it.ptt.connections - connections).toBe(code === "wrong_password" ? 1 : 0);
+  });
+
+  it("waits all the same when PTT says so to another account", async () => {
+    const it = await loggedIn();
+    it.ptt.refusal = LOCKED;
+    expect(await soon(it.account.saveLogin({ id: "stranger", password: "test1234" }))).toMatchObject({ code: "account_locked" });
+    it.ptt.refusal = undefined;
+    const { connections } = it.ptt;
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.connections).toBe(connections);
+  });
+
   it("is one sign-in after a double click", async () => {
     const it = setUp();
     const twice = await soon(Promise.all([it.account.saveLogin(READER), it.account.saveLogin({ ...READER })]));
     expect([twice, it.ptt.signIns.length]).toEqual([[{ ok: true }, { ok: true }], 1]);
+  });
+
+  it("is there when it's said to be, also when it was removed in between", async () => {
+    const it = setUp();
+    const [, , again] = await soon(Promise.all([it.account.saveLogin(READER), it.account.forgetLogin(), it.account.saveLogin(READER)]));
+    expect(again).toEqual({ ok: true });
+    expect(await it.account.loginInfo()).toMatchObject({ id: "reader" });
+
+    // A removal that comes to its turn between two clicks doesn't make them two
+    await pass(MINUTE);
+    const { length } = it.ptt.signIns;
+    const removed = it.account.forgetLogin();
+    const click = it.account.saveLogin(READER);
+    await soon(removed);
+    expect(await soon(Promise.all([click, it.account.saveLogin(READER)]))).toEqual([{ ok: true }, { ok: true }]);
+    expect(it.ptt.signIns).toHaveLength(length + 1);
+  });
+
+  it("is tried again once after a double click, whatever PTT says", async () => {
+    const it = setUp();
+    it.ptt.code = "123456";
+    await soon(it.account.saveLogin(READER));
+    const twice = async (press: () => Promise<Saved>) => {
+      const before = it.ptt.signIns.length;
+      const [first, second] = await soon(Promise.all([press(), press()]));
+      expect(second).toEqual(first);
+      // The second click can also come after the answer
+      await pass(3000);
+      expect(await soon(press())).toEqual(first);
+      return [first.ok || first.code, it.ptt.signIns.length - before];
+    };
+    expect(await twice(() => it.account.submitCode("000000"))).toEqual(["wrong_two_factor", 1]);
+    expect(await twice(() => it.account.tryAgain())).toEqual(["needs_two_factor", 1]);
+    // Something else goes through at once, and so does the same later on
+    it.ptt.others = "too many";
+    expect(await twice(() => it.account.submitCode("123456"))).toEqual(["too_many_connections", 1]);
+    it.ptt.code = undefined;
+    await pass(MINUTE);
+    expect(await twice(() => it.account.tryAgain())).toEqual(["too_many_connections", 1]);
+    expect(await twice(() => it.account.tryAgain(true))).toEqual([true, 1]);
+  });
+
+  it("is tried again after it was entered anew, not answered from before", async () => {
+    const it = await loggedIn();
+    await rest(it);
+    it.ptt.passwords.reader = "changed1";
+    expect(await soon(it.account.tryAgain())).toMatchObject({ code: "wrong_password" });
+    expect(await soon(it.account.saveLogin({ id: "reader", password: "changed1" }))).toEqual({ ok: true });
+    expect(await soon(it.account.tryAgain())).toEqual({ ok: true });
+    expect(it.ptt.signIns).toHaveLength(3);
   });
 
   it("is gone when it's removed, with the connection", async () => {
@@ -275,6 +432,14 @@ describe("what's written", () => {
     it.atWork.failWith = new PttError("result_unknown", "The connection ended before PTT confirmed it. It may have been sent");
     expect(await write(it)).toEqual({ ok: false, code: "result_unknown", message: "The connection ended before PTT confirmed it. It may have been sent." });
     expect([it.atWork.writes, it.ptt.open]).toEqual([1, 0]);
+  });
+
+  it("isn't said not to be sent when this server failed, also when PTT shows a lock then", async () => {
+    const it = await loggedIn();
+    it.atWork.failWith = new Error("a bug");
+    it.atWork.lastWords = LOCKED;
+    expect(await soon(it.account.run("sendMail", { to: "friend", title: "t", text: "x" }))).toMatchObject({ ok: false, code: "result_unknown" });
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
   });
 
   it("is said not to be sent when the connection ended before", async () => {
@@ -304,9 +469,32 @@ describe("a PTT that hangs up while it's used", () => {
     const it = await loggedIn();
     it.ptt.hangsUpWith = "[PTT DDoS/BOT 偵測系統] 帳號 reader 已被暫時禁止登入\r\n無任何登入行為之後最多 12 小時後會恢復";
     expect(await it.use()).toMatchObject({ ok: false, code: "account_locked", waitMs: 12 * HOUR });
-    it.restart();
-    await pass(11 * HOUR);
+    await pass(6 * HOUR);
     expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect((await it.account.loginInfo())?.hold?.waitMs).toBeLessThanOrEqual(6 * HOUR);
+    it.restart();
+    await pass(5 * HOUR);
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.connections).toBe(1);
+  });
+
+  it("is left alone for a while also when what was asked worked", async () => {
+    const it = await loggedIn();
+    it.atWork.hangsUpAfter = true;
+    expect(await it.use()).toEqual({ ok: true, data: { id: "friend" } });
+    expect(await it.use()).toMatchObject({ ok: false, code: "connection_lost", waitMs: expect.any(Number) });
+    expect(it.ptt.connections).toBe(1);
+    await pass(2 * MINUTE);
+    expect((await it.use()).ok).toBe(true);
+  });
+
+  it("is left alone for a while also when it hangs up right after", async () => {
+    const it = await loggedIn();
+    expect((await it.use()).ok).toBe(true);
+    await pass(1000);
+    it.ptt.drop();
+    await pass(100);
+    expect(await it.use()).toMatchObject({ ok: false, code: "connection_lost", waitMs: expect.any(Number) });
     expect(it.ptt.connections).toBe(1);
   });
 
@@ -314,6 +502,98 @@ describe("a PTT that hangs up while it's used", () => {
     const it = await loggedIn();
     it.ptt.hangsUpWith = "[PTT DDoS/BOT 偵測系統] 暫停登入 159 小時\r\n  瀏覽 第 1/1 頁 (100%)";
     expect(await it.use()).toMatchObject({ ok: false, code: "connection_lost" });
+  });
+});
+
+describe("a PTT that hangs up while nobody uses it", () => {
+  const LOCK = "[PTT DDoS/BOT 偵測系統] 帳號 reader 已被暫時禁止登入\r\n無任何登入行為之後最多 12 小時後會恢復";
+  const hungUp = async (last: string) => {
+    const it = await loggedIn();
+    await pass(MINUTE);
+    it.ptt.drop(last);
+    await pass(100);
+    return it;
+  };
+
+  const LATER: [string, (it: Set) => Promise<unknown>][] = [
+    ["used soon", async (it) => pass(MINUTE).then(it.use)],
+    ["used later", async (it) => pass(10 * MINUTE).then(it.use)],
+    ["used after a restart", async (it) => (it.restart(), it.use())],
+    ["saved again", (it) => soon(it.account.saveLogin(READER))],
+    ["removed, and saved again", async (it) => soon(it.account.forgetLogin().then(() => it.account.saveLogin(READER)))],
+  ];
+
+  it.each(LATER)("can have locked the account (%s)", async (_, then) => {
+    const it = await hungUp(LOCK);
+    expect(await then(it)).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.signIns).toHaveLength(1);
+    // As long as PTT said, however often somebody asks
+    await pass(11 * HOUR);
+    expect(await it.account.run("user", { id: "friend" })).toMatchObject({ ok: false });
+    await pass(HOUR);
+    it.ptt.refusal = undefined;
+    expect(await soon(it.account.saveLogin(READER))).toEqual({ ok: true });
+  });
+
+  it("can have locked the account while nothing could be written down", async () => {
+    const it = await loggedIn();
+    await pass(MINUTE);
+    const put = vi.spyOn(it.storage, "put").mockRejectedValue(new Error("full"));
+    it.ptt.drop(LOCK);
+    await pass(100);
+    await expect(it.account.run("user", { id: "friend" })).rejects.toThrow("full");
+    put.mockRestore();
+    const next = await loggedIn();
+    await pass(MINUTE);
+    next.ptt.hangsUpWith = LOCK;
+    const full = vi.spyOn(next.storage, "put").mockImplementation(async (key) => {
+      if (key === "hold") throw new Error("full");
+    });
+    expect(await soon(next.account.saveLogin(READER))).toMatchObject({ ok: false, code: "failed" });
+    full.mockRestore();
+    expect(await next.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(next.ptt.signIns).toHaveLength(1);
+    // Nor when it comes at the sign-in
+    const third = await loggedIn();
+    await rest(third);
+    third.ptt.refusal = LOCKED;
+    const none = vi.spyOn(third.storage, "put").mockImplementation(async (key) => {
+      if (key === "hold") throw new Error("full");
+    });
+    await soon(third.account.run("user", { id: "friend" }).catch(() => undefined));
+    none.mockRestore();
+    const { connections } = third.ptt;
+    expect(await third.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(third.ptt.connections).toBe(connections);
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.signIns).toHaveLength(1);
+  });
+
+  it("keeps a lock that comes with the goodbye", async () => {
+    const it = await loggedIn();
+    await pass(MINUTE);
+    it.ptt.hangsUpWith = LOCK;
+    expect(await soon(it.account.saveLogin(READER))).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.signIns).toHaveLength(1);
+  });
+
+  it("has mostly had enough of waiting, and lets the account in again at once", async () => {
+    const it = await hungUp(" 主功能表  (h)說明");
+    expect((await it.use()).ok).toBe(true);
+    expect(it.ptt.signIns).toHaveLength(2);
+  });
+
+  it.each([
+    ">     2 + 112/18 friend       □ [問題] 因DDoS/BOT偵測被暫停登入怎麼辦",
+    "    ★  M 爆12/18 friend       □ [公告] 帳號被暫時禁止登入 24 小時",
+    "●123456 + 12/01 friend       ◇ [PTT DDoS/BOT 偵測系統] 暫時禁止登入",
+  ])("can have shown a list with a title about locks: %s", async (row) => {
+    const it = await hungUp(`【板主】  看板《Test》\r\n\r\n編號\r\n${row}\r\n 文章列表  (←)離開 (h)說明`);
+    expect((await it.use()).ok).toBe(true);
+    // A real lock is one also when it's written over a list
+    const other = await hungUp(`【板主】  看板《Test》\r\n\r\n編號\r\n${row}\r\n${LOCK}`);
+    expect(await other.use()).toMatchObject({ ok: false, code: "account_locked", waitMs: expect.any(Number) });
+    expect(((await other.use()) as { waitMs: number }).waitMs).toBeLessThanOrEqual(12 * HOUR);
   });
 });
 

@@ -25,8 +25,10 @@ const IDLE = { usual: 5 * MINUTE, withCode: 30 * MINUTE };
 const DOUBTFUL_MS = 45_000;
 /** Apps give up on a tool after about a minute */
 const TASK_MS = 50_000;
-/** A second click on "Log in" can come this long after the first one was done */
+/** A second click on a button can come this long after the first one was done */
 const SECOND_CLICK_MS = 10_000;
+/** When PTT hangs up this soon after a task, it can be because of that task */
+const JUST_USED_MS = 10_000;
 
 /** What keeps this server from signing in, until a time or until the person does something about it. */
 export interface Hold {
@@ -54,6 +56,8 @@ const HOLDS: Partial<Record<PttErrorCode, number | undefined>> = {
 };
 /** Trying again during these makes it worse, also when the person saves the login again. */
 const LOCKS = new Set<PttErrorCode>(["account_locked", "too_many_logins"]);
+/** A try that ended like this doesn't tell whether a lock is over */
+const NOTHING_SAID = new Set<PttErrorCode>(["connection_lost", "no_answer", "unexpected_screen", "overloaded", "maintenance"]);
 
 /** `limited`: this server signed in too often. `no_login`: none is saved. The others are PTT's. */
 export type Refusal = PttErrorCode | "limited" | "no_login" | "failed";
@@ -73,6 +77,13 @@ export interface Status extends LoginInfo {
   /** What PTT showed at the last sign-in */
   last: LoginResult | null;
   signInsLeft: { hour: number; day: number };
+}
+
+/** A form that signs in to PTT, as it was sent */
+interface Sent {
+  form: string;
+  saved: Promise<Saved>;
+  until: number;
 }
 
 interface StoredLogin {
@@ -112,9 +123,11 @@ export class PttAccount {
   private signedInAs = "";
   private idleMs = IDLE.usual;
   private lastUsed = 0;
+  private lastTask = -Infinity;
   private idle: ReturnType<typeof setTimeout> | undefined;
   private queue: Promise<unknown> = Promise.resolve();
-  private saving: { login: string; saved: Promise<Saved>; until: number } | null = null;
+  private saving: Sent | null = null;
+  private trying: Sent | null = null;
 
   constructor({ storage, vault, sealer, connect, tasks, now = Date.now, pace }: AccountOptions) {
     this.storage = storage;
@@ -146,28 +159,32 @@ export class PttAccount {
           session.deadline = Infinity;
         }
       } catch (err) {
-        const locked = err instanceof NotNow ? undefined : await this.ended();
-        return this.explain(locked && (err as PttError).code !== "result_unknown" ? locked : err, WRITES.has(name));
+        const locked = err instanceof NotNow ? undefined : await this.ended(true);
+        return this.explain(locked && err instanceof PttError && err.code !== "result_unknown" ? locked : err, WRITES.has(name));
       } finally {
-        this.lastUsed = this.now();
+        this.lastUsed = this.lastTask = this.now();
         this.rest();
       }
     });
   }
 
   /**
-   * After PTT ended the connection while it was used. That can mean that it
-   * takes this server for a robot, so there's a pause before the next sign-in.
+   * After PTT ended the connection. It can do that with a lock at any time.
+   * While it was used, or right after, it can also mean that PTT takes this server for a robot,
+   * so there's a pause before the next sign-in.
    */
-  private async ended(): Promise<PttError | undefined> {
-    if (!this.session || this.session.open) return undefined;
-    const locked = lockedOut(this.session);
-    await this.leaveAlone(locked ?? new ConnectionLost());
+  private async ended(inUse = Math.abs(this.now() - this.lastTask) < JUST_USED_MS): Promise<PttError | undefined> {
+    const { session } = this;
+    if (!session || session.open) return undefined;
+    const locked = lockedOut(session);
+    if (locked || inUse) await this.leaveAlone(locked ?? new ConnectionLost());
+    // Once: the wait starts now. If the storage fails, the next use looks again.
+    this.session = null;
     return locked;
   }
 
   private async leaveAlone(err: PttError): Promise<void> {
-    if (!(err.code in HOLDS)) return;
+    if (!(err.code in HOLDS) || (NOTHING_SAID.has(err.code) && (await this.lock()))) return;
     const wait = err.wait ?? HOLDS[err.code];
     await this.storage.put("hold", { code: err.code, since: this.now(), ...(wait !== undefined && { until: this.now() + wait }) } satisfies Hold);
   }
@@ -176,6 +193,7 @@ export class PttAccount {
     if (err instanceof NotNow) return err.refused;
     if (!(err instanceof PttError)) {
       this.drop();
+      if (write) return { ok: false, code: "result_unknown", message: "Something went wrong in this server, so it may or may not have worked." };
       return { ok: false, code: "failed", message: "Something went wrong in this server." };
     }
     // Where the screen isn't known, nothing more may be typed into it
@@ -188,10 +206,9 @@ export class PttAccount {
   /** The open connection, or a new one. */
   private async connected(): Promise<Session> {
     clearTimeout(this.idle);
-    if (this.session?.open && this.now() - this.lastUsed > DOUBTFUL_MS && !(await this.session.answers(5_000))) this.drop();
-    if (this.session?.open) return this.session;
-    const locked = this.session && lockedOut(this.session);
-    if (locked) await this.leaveAlone(locked);
+    const doubtful = this.now() - this.lastUsed > DOUBTFUL_MS && !(await this.session?.answers(5_000));
+    if (this.session?.open && !doubtful) return this.session;
+    await this.ended();
     this.drop();
     const stored = await this.open<StoredLogin>("login");
     if (!stored) throw new NotNow({ code: "no_login", message: "No PTT account is set up on this server yet." });
@@ -204,7 +221,11 @@ export class PttAccount {
     // Counted before, so that tries that end in an error count as well
     const room = await this.vault.rateLimits([SIGN_INS.hour, SIGN_INS.day]);
     if (!room.ok) throw new NotNow({ code: "limited", message: `This server signs in to PTT at most ${room.full!.limit} times ${room.full === SIGN_INS.hour ? "an hour" : "a day"}, because PTT locks accounts that do it too often.`, waitMs: room.retryAfterMs });
-    const session = new Session(this.connect, { pace: this.pace });
+    // Not earlier: when there's no sign-in left, the connection that works stays
+    const locked = await this.leave();
+    if (locked) throw locked;
+    // A lock is written down at once: this server may be gone before the next use.
+    const session = new Session(this.connect, { pace: this.pace, ended: () => void this.alone(() => this.ended()).catch(() => undefined) });
     try {
       await session.start();
       const endOtherSessions = o.endOtherSessions ?? false;
@@ -221,7 +242,10 @@ export class PttAccount {
       return session;
     } catch (err) {
       session.close();
+      // If a lock can't be written down, the next use finds it here
+      this.session = session;
       if (err instanceof PttError) await this.leaveAlone(err);
+      this.session = null;
       throw err;
     }
   }
@@ -231,21 +255,33 @@ export class PttAccount {
     return !hold || (hold.until !== undefined && hold.until <= this.now()) ? null : hold;
   }
 
-  /** Signs in once with a new login and keeps it only if PTT took it. A form sent twice (a double click) is one sign-in too. */
+  private async lock(): Promise<Refused | null> {
+    const hold = await this.hold();
+    if (!hold || !LOCKS.has(hold.code)) return null;
+    return { ok: false, code: hold.code, message: HOLD_MESSAGES[hold.code]!, ...(hold.until && { waitMs: hold.until - this.now() }) };
+  }
+
+  /** A form sent twice (a double click) is one sign-in: the second one gets the answer of the first. */
+  private once(last: Sent | null, form: string, signIn: () => Promise<Saved>): Sent {
+    if (last?.form === form && this.now() < last.until) return last;
+    const sent = { form, saved: this.alone(signIn), until: Infinity };
+    const done = () => (sent.until = this.now() + SECOND_CLICK_MS);
+    sent.saved.then(done, done);
+    return sent;
+  }
+
+  /** Signs in once with a new login and keeps it only if PTT took it. */
   saveLogin(login: { id: string; password: string }, endOtherSessions = false): Promise<Saved> {
-    const same = JSON.stringify([login, endOtherSessions]);
-    if (this.saving?.login === same && this.now() < this.saving.until) return this.saving.saved;
-    const saving = { login: same, saved: this.alone(() => this.signInAndSave(login, endOtherSessions)), until: Infinity };
-    this.saving = saving;
-    const done = () => (saving.until = this.now() + SECOND_CLICK_MS);
-    saving.saved.then(done, done);
-    return saving.saved;
+    const last = this.saving;
+    this.saving = this.once(last, JSON.stringify([login, endOtherSessions]), () => this.signInAndSave(login, endOtherSessions));
+    if (this.saving !== last) this.trying = null;
+    return this.saving.saved;
   }
 
   private async signInAndSave(login: { id: string; password: string }, endOtherSessions: boolean): Promise<Saved> {
-    const hold = await this.hold();
-    if (hold && LOCKS.has(hold.code)) return { ok: false, code: hold.code, message: HOLD_MESSAGES[hold.code]!, ...(hold.until && { waitMs: hold.until - this.now() }) };
-    await this.leave();
+    await this.ended();
+    const locked = await this.lock();
+    if (locked) return locked;
     const before = await this.storage.get<Hold>("hold");
     const keep = async () => this.storage.put("login", await this.sealer.seal("login", { ...login, savedAt: this.now() } satisfies StoredLogin));
     try {
@@ -258,25 +294,35 @@ export class PttAccount {
       const refused = this.explain(err, false);
       // PTT asks for a code, or counts the open sessions, only after the right password
       if (refused.code === "needs_two_factor" || refused.code === "too_many_connections") await keep();
-      // Nothing about the login that was saved before, which is still there
-      else if (refused.code === "wrong_password") await (before ? this.storage.put("hold", before) : this.storage.delete("hold"));
+      // Nothing about the login that was saved before, which is still there. A wait is for every login.
+      else if (refused.code === "wrong_password" || (!(await this.hold())?.until && !(await this.isSaved(login.id)))) await (before ? this.storage.put("hold", before) : this.storage.delete("hold"));
       return refused;
     }
   }
 
+  private async isSaved(id: string): Promise<boolean> {
+    return (await this.open<StoredLogin>("login"))?.id.trim().toLowerCase() === id.trim().toLowerCase();
+  }
+
   /** Signs in with the saved login and a code for the second step. */
   submitCode(code: string): Promise<Saved> {
-    return this.again({ code });
+    return this.again({ code, evenLocked: false });
   }
 
-  /** The person says that this server may try again, whatever stopped it. */
-  tryAgain(endOtherSessions = false): Promise<Saved> {
-    return this.again({ endOtherSessions });
+  /** The person says that this server may try again. `evenLocked`: they were told about the lock. */
+  tryAgain(endOtherSessions = false, evenLocked = !endOtherSessions): Promise<Saved> {
+    return this.again({ endOtherSessions, evenLocked });
   }
 
-  private again(o: { code?: string; endOtherSessions?: boolean }): Promise<Saved> {
-    return this.alone(async () => {
+  private again(o: { code?: string; endOtherSessions?: boolean; evenLocked: boolean }): Promise<Saved> {
+    this.trying = this.once(this.trying, JSON.stringify(o), async () => {
       if (this.session?.open) return { ok: true };
+      if (!o.evenLocked) {
+        // The form can be open since before the lock
+        await this.ended();
+        const locked = await this.lock();
+        if (locked) return locked;
+      }
       const stored = await this.open<StoredLogin>("login");
       if (!stored) return { ok: false, code: "no_login", message: "No PTT account is set up." };
       try {
@@ -288,6 +334,7 @@ export class PttAccount {
         return this.explain(err, false);
       }
     });
+    return this.trying.saved;
   }
 
   async loginInfo(): Promise<LoginInfo | null> {
@@ -308,8 +355,9 @@ export class PttAccount {
   }
 
   forgetLogin(): Promise<void> {
+    // Not at its turn: until then, the login that's entered next would get the answer of the one that's removed
+    this.saving = this.trying = null;
     return this.alone(async () => {
-      this.saving = null;
       await this.leave();
       const hold = await this.hold();
       // A lock is on the account, also when it's entered again
@@ -330,20 +378,29 @@ export class PttAccount {
   private rest(): void {
     clearTimeout(this.idle);
     if (!this.session?.open) return;
-    this.idle = setTimeout(() => void this.alone(() => (this.now() - this.lastUsed >= this.idleMs ? this.leave() : Promise.resolve())), this.idleMs);
+    // Another timer: it was used while this one waited for its turn. The clock doesn't tell, it can be put back.
+    const end = async () => {
+      if (this.idle === timer) await this.leave();
+    };
+    // Nobody waits for this: if it fails, the next use looks at the connection again
+    const timer = setTimeout(() => void this.alone(end).catch(() => undefined), this.idleMs);
+    this.idle = timer;
     // On a computer, it doesn't keep the program from ending
     (this.idle as { unref?: () => void }).unref?.();
   }
 
-  private async leave(): Promise<void> {
+  /** Says when PTT ended the connection with a lock meanwhile. */
+  private async leave(): Promise<PttError | undefined> {
     clearTimeout(this.idle);
-    const { session } = this;
-    this.session = null;
-    if (session?.open) await logout(session);
+    if (!this.session?.open) return this.ended();
+    await logout(this.session);
+    return this.ended(false);
   }
 
   private drop(): void {
     clearTimeout(this.idle);
+    // A lock that couldn't be written down: the next use looks again
+    if (this.session && lockedOut(this.session)) return;
     this.session?.close();
     this.session = null;
   }

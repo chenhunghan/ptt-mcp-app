@@ -3,7 +3,8 @@ import { width } from "./big5uao.ts";
 import { POST_LIST, openBoard } from "./board.ts";
 import { PttError } from "./errors.ts";
 import { type PostEntry, codeOfPost, goToPost, newestPosts } from "./list.ts";
-import { ANY_KEY, refused, sendOnce } from "./notice.ts";
+import { ANY_KEY, closePage, refused, sendOnce } from "./notice.ts";
+import { toMainMenu } from "./login.ts";
 import { KEY, type Match, type Session, press } from "./session.ts";
 import { checkLine, checkText } from "./text.ts";
 
@@ -35,6 +36,20 @@ export async function typeText(session: Session, text: string): Promise<void> {
   if (/[│║][aA]I[pP]/.test(session.text)) await session.step(press`\x1bI`, { editor: EDITOR });
   await session.step(KEY.enter.between(text.split("\n")), { editor: EDITOR });
   await session.step(KEY.ctrlX, { save: SAVE });
+}
+
+/**
+ * PTT's own check of a text says no, on a page with this first row. Only from
+ * PTT's source. Any other page that isn't known can still mean that it was sent.
+ */
+export const HELD_BACK: Match = /^[^\n]*內容檢查[^\n]*未送出[^]*任意鍵[^\n]*$/;
+
+/** Behind that page is the editor again. It's left, or the next keys would be typed into the text. */
+export async function heldBack(session: Session, what: string): Promise<PttError> {
+  const why = session.screen.lines().slice(1).find((line) => line.trim())?.trim();
+  await session.step(KEY.space, { editor: EDITOR });
+  await toMainMenu(session);
+  return new PttError("not_allowed", `PTT held ${what} back${why ? `: ${why}` : ""}. Nothing was sent.`);
 }
 
 /** Leaves the editor without saving anything. */
@@ -150,15 +165,17 @@ export async function reply(session: Session, me: string, board: string, aid: st
 }
 
 async function save(session: Session, me: string, board: string, title: string): Promise<Written> {
-  const expected = { signature: SIGNATURE, quotes: /引言比例超過/, notice: /\n ◆ [^\n]*$/, done: ANY_KEY, list: POST_LIST } satisfies Record<string, Match>;
+  const expected = { signature: SIGNATURE, quotes: /引言比例超過/, held: HELD_BACK, notice: /\n ◆ [^\n]*$/, done: ANY_KEY, list: POST_LIST } satisfies Record<string, Match>;
   let saved = await sendOnce(session, "The post", press`s${KEY.enter}`, expected);
   // 0: none of the person's signatures
   if (saved === "signature") saved = await sendOnce(session, "The post", press`0${KEY.enter}`, expected);
+  if (saved === "signature") throw new PttError("result_unknown", "PTT asked for the signature again, so the post may or may not have worked");
+  if (saved === "held") throw await heldBack(session, "the post");
   if (saved === "quotes") {
     throw new PttError("invalid_text", "PTT turns a post away when more than 80% of it is quoted. Nothing was posted. Quote less, or write more.");
   }
   if (saved === "notice") throw refused(session, "PTT didn't accept the post");
-  if (saved === "done") await sendOnce(session, "The post", KEY.space, { list: POST_LIST });
+  if (saved === "done") await closePage(session, "The post", { list: POST_LIST });
   // It's posted. Finding it gives its address, and failing to doesn't change that.
   try {
     const { posts } = await newestPosts(session);
@@ -174,10 +191,12 @@ async function save(session: Session, me: string, board: string, title: string):
   return { board, title, aid: undefined, url: undefined };
 }
 
+/** A title without what's put before it in an answer */
+export const bareTitle = (title: string) => title.replace(/^\s*(Re|Fw):\s*/i, "").replace(/\s+/g, " ").trim();
+
 /** PTT cuts titles in its list and ends them with "…". */
 export function sameTitle(listed: string, title: string): boolean {
-  const bare = (text: string) => text.replace(/^(Re|Fw):\s*/i, "").replace(/\s+/g, " ").trim();
-  return bare(title).startsWith(bare(listed).replace(/…$/, "").trimEnd());
+  return bareTitle(title).startsWith(bareTitle(listed).replace(/…$/, "").trimEnd());
 }
 
 /** Deletes one of the person's own posts. */
@@ -190,6 +209,6 @@ export async function deletePost(session: Session, me: string, board: string, ai
   if (asked !== "confirm") throw refused(session, "PTT doesn't let this post be deleted");
   const done = await sendOnce(session, "The deletion", press`y${KEY.enter}`, { notice: /\n ◆ [^\n]*$/, key: ANY_KEY, list: POST_LIST });
   if (done === "notice") throw refused(session, "PTT didn't delete it");
-  if (done === "key") await sendOnce(session, "The deletion", KEY.space, { list: POST_LIST });
+  if (done === "key") await closePage(session, "The deletion", { list: POST_LIST });
   return entry;
 }
