@@ -277,10 +277,14 @@ export class PttAccount {
       const refused = this.explain(err, false);
       // PTT asks for a code, or counts the open sessions, only after the right password
       if (refused.code === "needs_two_factor" || refused.code === "too_many_connections") await keep();
-      // Nothing about the login that was saved before, which is still there
-      else if (refused.code === "wrong_password") await (before ? this.storage.put("hold", before) : this.storage.delete("hold"));
+      // Nothing about the login that was saved before, which is still there. A wait is for every login.
+      else if (refused.code === "wrong_password" || (!(await this.hold())?.until && !(await this.isSaved(login.id)))) await (before ? this.storage.put("hold", before) : this.storage.delete("hold"));
       return refused;
     }
+  }
+
+  private async isSaved(id: string): Promise<boolean> {
+    return (await this.open<StoredLogin>("login"))?.id.trim().toLowerCase() === id.trim().toLowerCase();
   }
 
   /** Signs in with the saved login and a code for the second step. */

@@ -29,6 +29,7 @@ const RULES = [
   ["a lock: also when the login is removed", "src/account.ts", `...(kept ? [] : ["hold"])`, `"hold"`, "server/account", LOCKED],
   ["a lock: read before PTT hangs up", "src/ptt/session.ts", `this.lost || (!options.plain`, `(!options.plain`, "ptt/login", "reads the last page, also when PTT hangs up at once"],
   ["a wrong password isn't sent again", "src/account.ts", `  wrong_password: undefined,\n  needs`, `  needs`, "server/account", "never sends a refused password again by itself"],
+  ["what's wrong with another account isn't held against the saved one", "src/account.ts", `|| (!(await this.hold())?.until && !(await this.isSaved(login.id)))`, ``, "server/account", "goes on with the saved one when PTT turns another account away: 帳號資料異常或已被停權"],
   ["a code is the person's to give", "src/account.ts", `  needs_two_factor: undefined,\n  wrong_two`, `  wrong_two`, "server/account", "waits for the person's code, and then stays longer"],
 
   ["a lock: in all its words", "src/ptt/login.ts", `|暫時禁止登入/;`, `/;`, "ptt/login", "knows the lock \"帳號 reader 已被暫時禁止登入\""],

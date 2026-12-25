@@ -253,6 +253,36 @@ describe("the login", () => {
     expect((await it.use()).ok).toBe(true);
   });
 
+  it.each([
+    ["帳號資料異常或已被停權", "account_suspended"],
+    ["您的註冊申請單尚在處理中", "account_incomplete"],
+    ["密碼不對或無此帳號", "wrong_password"],
+  ])("goes on with the saved one when PTT turns another account away: %s", async (refusal, code) => {
+    const it = await loggedIn();
+    it.ptt.refusal = refusal;
+    expect(await soon(it.account.saveLogin({ id: "stranger", password: "test1234" }))).toMatchObject({ ok: false, code });
+    it.ptt.refusal = undefined;
+    expect(await it.account.loginInfo()).toMatchObject({ id: "reader", hold: null });
+    expect((await it.use()).ok).toBe(true);
+    // For the saved one itself it's true, however its name is written
+    it.ptt.refusal = refusal;
+    expect(await soon(it.account.saveLogin({ id: " READER ", password: "changed1" }))).toMatchObject({ ok: false, code });
+    it.ptt.refusal = undefined;
+    const { connections } = it.ptt;
+    expect(await it.use()).toMatchObject(code === "wrong_password" ? { ok: true } : { ok: false, code });
+    expect(it.ptt.connections - connections).toBe(code === "wrong_password" ? 1 : 0);
+  });
+
+  it("waits all the same when PTT says so to another account", async () => {
+    const it = await loggedIn();
+    it.ptt.refusal = LOCKED;
+    expect(await soon(it.account.saveLogin({ id: "stranger", password: "test1234" }))).toMatchObject({ code: "account_locked" });
+    it.ptt.refusal = undefined;
+    const { connections } = it.ptt;
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.connections).toBe(connections);
+  });
+
   it("is one sign-in after a double click", async () => {
     const it = setUp();
     const twice = await soon(Promise.all([it.account.saveLogin(READER), it.account.saveLogin({ ...READER })]));
