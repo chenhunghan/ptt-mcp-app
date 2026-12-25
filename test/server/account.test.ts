@@ -21,7 +21,7 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 function setUp() {
   const ptt = new Imitation();
   const storage = new MemoryStorage();
-  const atWork = { now: 0, most: 0, writes: 0, failWith: undefined as PttError | undefined, hangsUpAfter: false };
+  const atWork = { now: 0, most: 0, writes: 0, failWith: undefined as Error | undefined, lastWords: "", hangsUpAfter: false };
   type On = Parameters<Tasks["user"]>[0];
   const tasks = {
     user: async ({ session }: On, { id }: { id: string }) => {
@@ -37,6 +37,10 @@ function setUp() {
     sendMail: async ({ session }: On) => {
       atWork.writes++;
       await session.step("", { menu: "主功能表" });
+      if (atWork.lastWords) {
+        ptt.drop(atWork.lastWords);
+        await session.step("", { menu: "主功能表" }).catch(() => undefined);
+      }
       if (atWork.failWith) throw atWork.failWith;
       return null;
     },
@@ -428,6 +432,14 @@ describe("what's written", () => {
     it.atWork.failWith = new PttError("result_unknown", "The connection ended before PTT confirmed it. It may have been sent");
     expect(await write(it)).toEqual({ ok: false, code: "result_unknown", message: "The connection ended before PTT confirmed it. It may have been sent." });
     expect([it.atWork.writes, it.ptt.open]).toEqual([1, 0]);
+  });
+
+  it("isn't said not to be sent when this server failed, also when PTT shows a lock then", async () => {
+    const it = await loggedIn();
+    it.atWork.failWith = new Error("a bug");
+    it.atWork.lastWords = LOCKED;
+    expect(await soon(it.account.run("sendMail", { to: "friend", title: "t", text: "x" }))).toMatchObject({ ok: false, code: "result_unknown" });
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
   });
 
   it("is said not to be sent when the connection ended before", async () => {

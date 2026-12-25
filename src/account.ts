@@ -160,7 +160,7 @@ export class PttAccount {
         }
       } catch (err) {
         const locked = err instanceof NotNow ? undefined : await this.ended(true);
-        return this.explain(locked && (err as PttError).code !== "result_unknown" ? locked : err, WRITES.has(name));
+        return this.explain(locked && err instanceof PttError && err.code !== "result_unknown" ? locked : err, WRITES.has(name));
       } finally {
         this.lastUsed = this.lastTask = this.now();
         this.rest();
