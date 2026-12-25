@@ -335,8 +335,9 @@ export class PttAccount {
   }
 
   forgetLogin(): Promise<void> {
+    // Not at its turn: until then, the login that's entered next would get the answer of the one that's removed
+    this.saving = this.trying = null;
     return this.alone(async () => {
-      this.saving = this.trying = null;
       await this.leave();
       const hold = await this.hold();
       // A lock is on the account, also when it's entered again

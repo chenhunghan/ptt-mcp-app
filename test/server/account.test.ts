@@ -307,6 +307,22 @@ describe("the login", () => {
     expect([twice, it.ptt.signIns.length]).toEqual([[{ ok: true }, { ok: true }], 1]);
   });
 
+  it("is there when it's said to be, also when it was removed in between", async () => {
+    const it = setUp();
+    const [, , again] = await soon(Promise.all([it.account.saveLogin(READER), it.account.forgetLogin(), it.account.saveLogin(READER)]));
+    expect(again).toEqual({ ok: true });
+    expect(await it.account.loginInfo()).toMatchObject({ id: "reader" });
+
+    // A removal that comes to its turn between two clicks doesn't make them two
+    await pass(MINUTE);
+    const { length } = it.ptt.signIns;
+    const removed = it.account.forgetLogin();
+    const click = it.account.saveLogin(READER);
+    await soon(removed);
+    expect(await soon(Promise.all([click, it.account.saveLogin(READER)]))).toEqual([{ ok: true }, { ok: true }]);
+    expect(it.ptt.signIns).toHaveLength(length + 1);
+  });
+
   it("is tried again once after a double click, whatever PTT says", async () => {
     const it = setUp();
     it.ptt.code = "123456";
