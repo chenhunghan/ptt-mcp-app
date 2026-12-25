@@ -13,7 +13,8 @@ const MAIL_MENU: Match = /電子郵件[^\n]*$/;
 
 export type MailEntry = { index: number; unread: boolean; date: string; author: string; title: string };
 export type Mail = { index: number; author: string; nickname: string; title: string; time: string; body: string; cut: boolean };
-export type Mailbox = { mails: MailEntry[]; used: number; capacity: number };
+/** `empty`: PTT says that there are none. Without that and without mails, the list couldn't be read. */
+export type Mailbox = { mails: MailEntry[]; empty: boolean; used?: number; capacity?: number };
 
 function parseMails(screen: Screen): MailEntry[] {
   return screen
@@ -33,7 +34,7 @@ async function openMailbox(session: Session): Promise<boolean> {
 
 /** The newest mails, or those up to a number, newest last. */
 export async function listMails(session: Session, count = 20, before?: number): Promise<Mailbox> {
-  if (!(await openMailbox(session))) return { mails: [], used: 0, capacity: 0 };
+  if (!(await openMailbox(session))) return { mails: [], empty: true };
   const [, used, capacity] = /容量:\s*(\d+)\/(\d+)/.exec(session.screen.toString()) ?? [];
   await session.step(before === undefined ? press`1${KEY.enter}$` : press`${Math.max(1, before)}${KEY.enter}`, { list: MAIL_LIST });
   const found = new Map<number, MailEntry>();
@@ -44,7 +45,7 @@ export async function listMails(session: Session, count = 20, before?: number): 
     if (found.size === known || found.size >= count || first <= 1) break;
     await session.step(press`${first - 1}${KEY.enter}`, { list: MAIL_LIST });
   }
-  return { mails: [...found.values()].sort((a, b) => a.index - b.index).slice(-count), used: Number(used ?? 0), capacity: Number(capacity ?? 0) };
+  return { mails: [...found.values()].sort((a, b) => a.index - b.index).slice(-count), empty: used === "0", ...(used && { used: Number(used), capacity: Number(capacity) }) };
 }
 
 async function goToMail(session: Session, index: number): Promise<MailEntry> {

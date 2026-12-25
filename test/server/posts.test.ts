@@ -19,7 +19,36 @@ describe("a post", () => {
     expect(answer.includes(", no comments")).toBe(!heading);
   });
 
+  it("isn't said to have no comments when it isn't known where they start", async () => {
+    // Its author can take PTT's lines out, and the comments are read as text
+    const answer = await read(`六點一起吃嗎\n${COMMENT}`);
+    expect(answer).toContain("推 friend: 好");
+    expect(answer).not.toContain("no comments");
+    expect(answer).toContain("Comments, if there are any, stand at the end of the text.");
+  });
+
+  it("isn't said to have so many comments, or none, when it's too long to read", async () => {
+    const { bbs, call } = await onSmallBbs((it) => ([it.text, it.endless] = [OWN, true]));
+    const answer = async (args = {}) => (await call("ptt_read", { post: LINK, ...args })).text;
+    expect(await answer()).toMatch(/, at least 59 comments: 推 59/);
+    expect(await answer({ comments_by: "nobody" })).toMatch(/No comments by nobody in the part that was read\./);
+    // Not even its own text ends
+    bbs.text = "六點一起吃嗎";
+    const long = await answer();
+    expect(long).not.toContain("no comments");
+    expect(long).toContain("The post is longer than this server reads. The rest, with newer comments, is at the link.");
+  });
+
   it("doesn't mention that it was edited, when that's all", async () => {
     expect(await read(`${OWN}\n※ 編輯: reader (203.0.113.7 臺灣), 12/18/2026 10:10:00`)).not.toMatch(/added|編輯/);
+  });
+});
+
+describe("a list of posts", () => {
+  it("isn't called empty when it can't be read", async () => {
+    const { bbs, call } = await onSmallBbs((it) => (it.dated = "12-18 "));
+    expect((await call("ptt_posts", { board: "Test" })).text).toBe("This version can't read PTT's list of posts on Test.");
+    bbs.dated = "112/18";
+    expect((await call("ptt_posts", { board: "Test" })).text).toMatch(/^Test: 1 of /);
   });
 });

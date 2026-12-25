@@ -222,7 +222,8 @@ export class PttAccount {
     // Not earlier: when there's no sign-in left, the connection that works stays
     const locked = await this.leave();
     if (locked) throw locked;
-    // A lock is written down at once: this server may be gone before the next use
+    // A lock is written down at once: this server may be gone before the next use.
+    // If the storage fails, nobody waits for an answer, and the next use looks again.
     const session = new Session(this.connect, { pace: this.pace, ended: () => void this.alone(() => this.ended()).catch(() => undefined) });
     try {
       await session.start();
@@ -366,6 +367,7 @@ export class PttAccount {
       // It was used while this waited for its turn, or the clock was put back
       else this.rest();
     };
+    // Nobody waits for this: if it fails, the next use looks at the connection again
     this.idle = setTimeout(() => void this.alone(end).catch(() => undefined), this.idleMs);
     // On a computer, it doesn't keep the program from ending
     (this.idle as { unref?: () => void }).unref?.();

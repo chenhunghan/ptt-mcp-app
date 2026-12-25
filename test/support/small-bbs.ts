@@ -28,6 +28,9 @@ export class SmallBbs {
   mails: { to: string; title: string; text: string }[] = [];
   /** The person's own mails. A deletion moves those after it up. */
   inbox = [{ from: "friend", title: "第 1 封信", text: "只給你看" }];
+  mailed = "12/01";
+  /** How full it is, above the list */
+  room = () => `(容量:${this.inbox.length}/200篇)`;
 
   /** What it says to a new post or mail that it doesn't take: a page of its own, as its check of the text does, or a line */
   refuses: { page: string } | { line: string } | undefined;
@@ -128,6 +131,10 @@ export class SmallBbs {
 
   /** What stands in a post below its title, with PTT's lines and the comments */
   text = "文字";
+  /** Whether that goes on for more pages than anyone reads */
+  endless = false;
+  /** The score and date in a list of posts */
+  dated = "112/18";
 
   /** Rows of the favourites and of every search for boards */
   boardRows = ["Test         測試 ◎給測試用的看板"];
@@ -153,7 +160,7 @@ export class SmallBbs {
     const searching = (words: string) => this.go(this.list(board, search || words ? "系列文章" : ""));
     const { number, author, title, aid } = POST;
     return {
-      text: () => rows(`【板主】  看板《${board}》\n[→]閱讀\n編號\n>${String(number).padStart(6)} + 112/18 ${author.padEnd(12)} □ ${title}`, ` ${search || "文章列表"}  (←)離開 (h)說明`),
+      text: () => rows(`【板主】  看板《${board}》\n[→]閱讀\n編號\n>${String(number).padStart(6)} + ${this.dated} ${author.padEnd(12)} □ ${title}`, ` ${search || "文章列表"}  (←)離開 (h)說明`),
       key: (key) => {
         if (key === LEFT) this.go(search ? this.list(board) : this.menu());
         else if (key === "/") field("搜尋標題: ", searching);
@@ -161,7 +168,7 @@ export class SmallBbs {
         else if (key === "Z") field("搜尋推文數: ", searching);
         else if (key === "#") field("搜尋文章代碼(AID): #", () => this.go(same()));
         else if (/\d/.test(key)) field(`跳至第幾項: ${key}`, () => this.go(same()));
-        else if (key === "\r") this.go(this.notice(` 作者  ${author}\n 標題  ${title}\n\n${this.text}`, "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~04 行  (←)離開 (h)說明", same));
+        else if (key === "\r") this.go(this.pager(` 作者  ${author}\n 標題  ${title}\n\n${this.text}`, same));
         else if (key === "Q") this.go(this.notice(`文章代碼(AID): #${aid} (${board})`, ANY_KEY, same));
         else if (key === "i") this.go(this.notice("看板設定與管理\n看板名稱: Test  板主: (無)", " 看板資訊  (←)離開", same));
         else if (key === "d") {
@@ -178,6 +185,14 @@ export class SmallBbs {
           this.go(this.field("(1-2或不選) ", named, same, "發表文章\n種類：1.問題 2.閒聊 (1-2或不選)"));
         }
       },
+    };
+  }
+
+  private pager(text: string, back: () => Page, first = 1): Page {
+    const percent = this.endless ? 50 : 100;
+    return {
+      text: () => rows(first === 1 ? text : `推 friend: 第 ${first} 行                                     12/18 10:05`, `  瀏覽 第 1/1 頁 (${percent}%)  目前顯示: 第 ${String(first).padStart(2, "0")}~${String(first + 20).padStart(2, "0")} 行  (←)離開 (h)說明`),
+      key: (key) => this.go(key === "\x1b[6~" ? this.pager(text, back, first + 20) : back()),
     };
   }
 
@@ -203,9 +218,9 @@ export class SmallBbs {
     const { inbox } = this;
     const same = () => this.mailbox(Math.min(at, inbox.length));
     const mail = inbox[at - 1];
-    const listed = inbox.map(({ from, title }, i) => `${i + 1 === at ? ">" : " "}${String(i + 1).padStart(6)} + 12/01 ${from.padEnd(12)} ${title.replace(/^(Re: )?/, (re) => (re ? "R: " : "◇ "))}`);
+    const listed = inbox.map(({ from, title }, i) => `${i + 1 === at ? ">" : " "}${String(i + 1).padStart(6)} + ${this.mailed} ${from.padEnd(12)} ${title.replace(/^(Re: )?/, (re) => (re ? "R: " : "◇ "))}`);
     return {
-      text: () => rows(`【郵件選單】\n[→]讀信\n編號 (容量:${inbox.length}/200篇)\n${listed.join("\n")}`, " 信件列表  (←)離開 (h)說明"),
+      text: () => rows(`【郵件選單】\n[→]讀信\n編號 ${this.room()}\n${listed.join("\n")}`, " 信件列表  (←)離開 (h)說明"),
       key: (key) => {
         if (key === LEFT) this.go(this.items["M"]!());
         else if (!mail) return;

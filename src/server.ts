@@ -5,6 +5,7 @@ import type { Answer, Refused, Status } from "./account.ts";
 import { boardSettings, commentLines, minutes, postLine } from "./format.ts";
 import { parseFixedRef, parsePostRef, searchQuery } from "./post-ref.ts";
 import type { Search } from "./ptt/index.ts";
+import type { Mailbox } from "./ptt/mail.ts";
 import { type TaskAnswers, type TaskInputs, type TaskName, WRITES } from "./tasks.ts";
 import { guarded, ok, quoted, ToolError } from "./tool-result.ts";
 
@@ -56,6 +57,9 @@ export function midnight(text: string, now = Date.now()): number {
   if (Number.isNaN(time)) throw new ToolError(`There's no day ${text}.`);
   return time;
 }
+
+const roomOf = ({ used, capacity }: Mailbox): string => (used === undefined ? "" : ` The mailbox holds ${used} of ${capacity}.`);
+const noMails = (mailbox: Mailbox): string => (mailbox.empty ? "No mails." : `${roomOf(mailbox)} This version can't read PTT's list of mails.`.trim());
 
 export function createServer({ origin, version, account }: ServerOptions): McpServer {
   const server = new McpServer({ name: "ptt-mcp-app", title: "PTT 批踢踢 (unofficial)", version }, { instructions: INSTRUCTIONS });
@@ -149,6 +153,7 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
         ...(input.since && { since: midnight(input.since) }),
         ...(input.until && { until: midnight(input.until) + DAY }),
       });
+      if (found.unreadable) return ok(`This version can't read PTT's list of posts on ${found.board}.`);
       if (!found.posts.length) return ok(`No posts like that on ${found.board}.`);
       const query = searchQuery(found.by);
       const oldest = Math.min(...found.posts.map((entry) => entry.index!));
@@ -184,11 +189,12 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
       const showsText = start <= 1 || input.text_from > 0;
       const total = counts.推 + counts.噓 + counts["→"];
       return ok(
-        `${found.url ?? found.board}${total ? `, ${total} comments: 推 ${counts.推}, 噓 ${counts.噓}, → ${counts["→"]}` : ", no comments"}`,
+        `${found.url ?? found.board}${total ? `, ${found.cut ? "at least " : ""}${total} comments: 推 ${counts.推}, 噓 ${counts.噓}, → ${counts["→"]}` : found.commentsKnown && !found.cut ? ", no comments" : ""}`,
         quoted([...(showsText ? [...head, found.body] : [found.title]), ...(comments.length ? [`Comments${by ? ` by ${by}` : ""}:`] : []), ...commentLines(found)].join("\n")),
         showsText && textEnd < textLength && `The text goes on: text_from=${textEnd} (of ${textLength} characters)`,
-        last < commentsFound ? `Shown: comments ${commentsFrom + 1}–${last} of ${commentsFound}. More: comments_from=${last + 1}` : by && !commentsFound && `No comments by ${by}.`,
-        found.cut && "The post is longer than this server reads. The rest is at the link.",
+        last < commentsFound ? `Shown: comments ${commentsFrom + 1}–${last} of ${commentsFound}. More: comments_from=${last + 1}` : by && !commentsFound && found.commentsKnown && `No comments by ${by}${found.cut ? " in the part that was read" : ""}.`,
+        !found.commentsKnown && !found.cut && "Comments, if there are any, stand at the end of the text.",
+        found.cut && "The post is longer than this server reads. The rest, with newer comments, is at the link.",
       );
     },
   );
@@ -241,10 +247,11 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
     "The user's mails on PTT, newest first: number, date, sender and title.",
     { count: z.int().min(1).max(POSTS.most).default(POSTS.usual), before: z.int().min(2).optional().describe("Only mails with a lower number, for older ones") },
     async ({ count, before }) => {
-      const { mails, used, capacity } = await on("mails", { count, shown: true, ...(before && { before: before - 1 }) });
-      if (!mails.length) return ok("No mails.");
+      const mailbox = await on("mails", { count, shown: true, ...(before && { before: before - 1 }) });
+      const { mails } = mailbox;
+      if (!mails.length) return ok(noMails(mailbox));
       const lines = mails.toReversed().map(({ index, unread, date, author, title }) => `${index} ${date} ${unread ? "unread " : ""}${author} ${title}`);
-      return ok(`${mails.length} mails. The mailbox holds ${used} of ${capacity}.`, quoted(lines.join("\n")), mails[0]!.index > 1 && `Older ones: before=${mails[0]!.index}`);
+      return ok(`${mails.length} mails.${roomOf(mailbox)}`, quoted(lines.join("\n")), mails[0]!.index > 1 && `Older ones: before=${mails[0]!.index}`);
     },
   );
 
@@ -299,7 +306,7 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
     const unread = mails.ok ? mails.data.mails.filter((mail) => mail.unread).length : 0;
     return ok(
       `PTT user ${status.id}`,
-      mails.ok ? `${unread} unread among the newest ${mails.data.mails.length} mails. The mailbox holds ${mails.data.used} of ${mails.data.capacity}.` : why(mails),
+      !mails.ok ? why(mails) : mails.data.mails.length ? `${unread} unread among the newest ${mails.data.mails.length} mails.${roomOf(mails.data)}` : noMails(mails.data),
       status.last?.failedAttempts && "PTT says that someone tried to sign in with a wrong password. The user sees when and from where on PTT itself.",
       status.last?.savedDraft !== undefined && `An unfinished post was found, and kept on PTT as draft ${status.last.savedDraft}.`,
       status.last?.otherSessions && "The user is also signed in somewhere else, such as a PTT app. That's fine.",

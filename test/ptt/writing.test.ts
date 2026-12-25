@@ -107,7 +107,7 @@ describe("mail", () => {
     expect(mails.map((mail) => mail.index)).toEqual(Array.from({ length: 25 }, (_, i) => i + 3));
     expect(mails.filter((mail) => mail.unread)).toHaveLength(7);
     expect(used).toBe(27);
-    expect(capacity).toBeGreaterThan(used);
+    expect(capacity!).toBeGreaterThan(used!);
     expect(await readMail(session, 5)).toMatchObject({ index: 5, author: "friend", title: "第 5 封信", body: "你好，\n\n這是第 5 封信。", cut: false });
     // The numbers move with every deletion
     await expect(deleteMail(session, 5, "第 6 封信")).rejects.toEqual(refusal("changed_meanwhile"));

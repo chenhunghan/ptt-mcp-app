@@ -15,6 +15,28 @@ const withMails = async () => {
 };
 const AGAIN = { error: true, text: expect.stringMatching(/Nothing was deleted\. List the mails again/) };
 
+describe("a mailbox", () => {
+  it("is said to hold what PTT says, and nothing when it doesn't", async () => {
+    const { bbs, call } = await withMails();
+    expect((await call("ptt_mails")).text).toMatch(/^5 mails\. The mailbox holds 5 of 200\.\n/);
+    bbs.room = () => "";
+    expect((await call("ptt_mails")).text).toMatch(/^5 mails\.\n/);
+    expect((await call("ptt_account")).text).toMatch(/\n5 unread among the newest 5 mails\.\n/);
+    // PTT doesn't open an empty one, so how much fits isn't known
+    bbs.inbox = [];
+    expect((await call("ptt_mails")).text).toBe("No mails.");
+    expect((await call("ptt_account")).text).toMatch(/^PTT user reader\nNo mails\.\n/);
+  });
+
+  it("isn't called empty when its list can't be read", async () => {
+    const { bbs, call } = await withMails();
+    bbs.mailed = "12-01";
+    const said = "The mailbox holds 5 of 200. This version can't read PTT's list of mails.";
+    expect((await call("ptt_mails")).text).toBe(said);
+    expect((await call("ptt_account")).text).toContain(`\n${said}\n`);
+  });
+});
+
 describe("deleting mails", () => {
   it.each(["one after the other", "in one go"])("never takes another one of the same title, whose number moved: %s", async (how) => {
     const { call, remove, left } = await withMails();
