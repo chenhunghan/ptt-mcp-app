@@ -112,7 +112,7 @@ export class SmallBbs {
       text: () => rows(`【${name}】\n (G)oodbye 離開，再見…`, ` ${name}  (h)說明`),
       key: (key) => {
         if (key === LEFT) this.go(up());
-        else if (key === "s" && name === "主功能表") this.go(this.field("請輸入看板名稱: ", (board) => this.go(this.list(board)), up));
+        else if (key === "s" && name === "主功能表") this.go(this.field("請輸入看板名稱: ", (board) => this.go(this.list(board)), up, this.boardNames.length ? `\n\n相關資訊一覽表\n${this.boardNames.join("\n")}` : ""));
         else if (key === "\r") this.go((items[item] ?? up)());
         else item = key;
       },
@@ -126,10 +126,18 @@ export class SmallBbs {
     T: () => this.menu("聊天說話", { Q: () => this.field("請輸入使用者代號: ", (id) => this.go(this.notice(`《ＩＤ暱稱》${id} (測試)《登入次數》1 次\n《個人名片》`, ANY_KEY, () => this.menu("聊天說話", {})))) }),
   };
 
-  private boards(): Page {
+  /** Rows of the favourites and of every search for boards */
+  boardRows = ["Test         測試 ◎給測試用的看板"];
+  /** Names it offers while a board's name is typed */
+  boardNames: string[] = [];
+
+  private boards(at = 0): Page {
+    const { boardRows } = this;
+    const listed = boardRows.slice(at, at + 96).map((row, i) => `${String(at + i + 1).padStart(7)}   ${row}`);
     return {
-      text: () => rows("【看板列表】\n[y]只列最愛\n編號\n      1   Test         測試 ◎給測試用的看板", " 選擇看板  (h)說明"),
+      text: () => rows(`【看板列表】\n[y]只列最愛\n編號\n${listed.join("\n")}`, " 選擇看板  (h)說明"),
       key: (key) => {
+        if (key === "\x06" && at + 96 < boardRows.length) return this.go(this.boards(at + 96));
         if (key === "/") this.go(this.field("請輸入看板中文關鍵字: ", () => this.go(this.boards()), () => this.boards()));
         else if (key === LEFT) this.go(this.menu());
       },

@@ -98,11 +98,11 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
     "The user's favourite boards, or boards that match a search in English names (from their start) or Chinese descriptions.",
     { search: z.string().max(40).optional().describe("Leave out for the favourites") },
     async ({ search }) => {
-      const { boards, names } = await on("boards", search?.trim() ? { search: search.trim() } : {});
+      const { boards, names, more: leftOut } = await on("boards", search?.trim() ? { search: search.trim() } : {});
       const lines = boards.map(({ name, category, title, online, folder }) => [name, category && `[${category}]`, title, online && `(${online} online)`, folder && `in ${folder}`].filter(Boolean).join(" "));
       const more = names.filter((name) => !boards.some((found) => found.name === name));
       if (!lines.length && !more.length) return ok(search ? `No board matches "${search}".` : "No favourite boards yet. Search for one instead.");
-      return ok(lines.length > 0 && quoted(lines.join("\n")), more.length > 0 && `Names that start like that: ${more.join(", ")}`);
+      return ok(lines.length > 0 && quoted(lines.join("\n")), more.length > 0 && `Names that start like that: ${more.join(", ")}`, leftOut && `There are more than these.${search ? " Search for something narrower." : ""}`);
     },
   );
 

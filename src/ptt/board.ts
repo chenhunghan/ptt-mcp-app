@@ -102,7 +102,8 @@ async function collectBoards(session: Session, limit: number): Promise<Row[]> {
     const page = parseBoards(session.screen);
     const known = boards.size;
     for (const board of page) boards.set(board.index, board);
-    if (boards.size === known || boards.size >= limit || page.length < session.screen.rows - 5) break;
+    // The last page has empty rows. Dividers aren't boards, so counting those doesn't tell.
+    if (boards.size === known || boards.size >= limit || !session.screen.text(session.screen.rows - 2).trim()) break;
     await session.step(press`\x06`, { list: BOARD_LIST });
   }
   return [...boards.values()].slice(0, limit);

@@ -73,7 +73,8 @@ export interface TaskInputs {
 }
 
 export interface TaskAnswers {
-  boards: { boards: (BoardEntry & { folder?: string })[]; names: string[] };
+  /** `more`: some were left out */
+  boards: { boards: (BoardEntry & { folder?: string })[]; names: string[]; more: boolean };
   board: BoardAnswer;
   posts: PostsAnswer;
   read: ReadAnswer;
@@ -98,6 +99,8 @@ export const WRITES = new Set<TaskName>(["comment", "post", "reply", "deletePost
 const POPULAR = 10;
 /** A page of PTT's list has about 96 posts: at most this many are looked at to sort them */
 const LOOK_AT = 480;
+const MOST_FOUND = 50;
+const MOST_FAVOURITES = 300;
 const KEEP_POST_MS = 10 * 60_000;
 
 /** A score as PTT shows it, as a number: 爆 is 100 or more, X3 is -30 or less. */
@@ -131,9 +134,11 @@ export function createTasks(now: () => number = Date.now): Tasks {
 
   return {
     async boards({ session }, { search }) {
-      if (!search) return { boards: await favouriteBoards(session), names: [] };
-      const names = await boardNames(session, search);
-      return { boards: await searchBoards(session, search), names: names.slice(0, 50) };
+      const most = search ? MOST_FOUND : MOST_FAVOURITES;
+      const names = search ? await boardNames(session, search) : [];
+      // One more than shown tells whether there are more
+      const boards = search ? await searchBoards(session, search, most + 1) : await favouriteBoards(session, most + 1);
+      return { boards: boards.slice(0, most), names: names.slice(0, most), more: boards.length > most || names.length > most };
     },
 
     async board({ session }, { board }) {
