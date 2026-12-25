@@ -125,7 +125,7 @@ This means whoever controls this repository can change the code that uses your P
 This server:
 
 - keeps one connection for all your assistants, does one thing at a time, and stays signed in for 5 minutes after the last use;
-- turns at most about three pages a second, does at most 300 things an hour, and nothing on its own: only when an assistant asks;
+- turns at most about three pages a second, does at most 300 things an hour, and nothing on its own: only when an assistant asks. Assistants may read without asking you first, also in a routine you've set up;
 - signs in at most 6 times an hour and 20 times a day, and counts each time before it happens;
 - never tries again by itself after a wrong password or a lock. It keeps how long PTT said to wait, tells you, and leaves PTT alone until then. When PTT ends a connection in the middle of something, it waits too;
 - leaves your phone and browser signed in. It ends your other connections only when you press the button for that;
