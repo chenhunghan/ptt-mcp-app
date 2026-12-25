@@ -24,6 +24,7 @@ const RULES = [
   ["an unused connection ends", "src/account.ts", `const timer = setTimeout(`, `const timer = undefined as never; void (`, "server/account", "stays for a while after the last use, then says goodbye"],
 
   ["a lock: also for a form that was still open", "src/account.ts", `        await this.ended();\n        const locked = await this.lock();\n        if (locked) return locked;`, ``, "server/account", "isn't tried while the account is locked, from a form that was still open"],
+  ["a lock: kept when a try didn't tell whether it's over", "src/account.ts", ` || (NOTHING_SAID.has(err.code) && (await this.lock()))`, ``, "server/account", "keeps to the lock when an earlier try didn't tell whether it's over (no connection)"],
   ["a lock: kept", "src/account.ts", `if (hold) throw new NotNow(`, `if (false) throw new NotNow(`, "server/account", LOCKED],
   ["a lock: as long as PTT says", "src/account.ts", `const wait = err.wait ?? HOLDS[err.code];`, `const wait = HOLDS[err.code];`, "server/account", LOCKED],
   ["a lock: also when the login is saved again", "src/account.ts", `if (!hold || !LOCKS.has(hold.code)) return null;`, `return null;`, "server/account", LOCKED],

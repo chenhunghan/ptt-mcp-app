@@ -252,7 +252,11 @@ describe.each(Object.entries(TEXTS) as [keyof typeof TEXTS, Text][])("the pages 
       expect(linkTo(question, t.about.wait)).toBe("/setup");
       const { connections } = ptt;
       ptt.refusal = undefined;
-      expect(await (await send("try", { action: "others" })).text()).toEqual(says(t.login.done));
+      // Another question that was still open doesn't stand in for this one
+      expect(await (await send("early", { action: "others" })).text()).toEqual(says(t.reasons.account_locked!(t.span(159 * HOUR))));
+      expect(ptt.connections).toBe(connections);
+      expect(question).toContain('name="locked" value="yes"');
+      expect(await (await send("try", { action: "others", locked: "yes" })).text()).toEqual(says(t.login.done));
       expect(ptt.connections).toBe(connections + 1);
     });
 

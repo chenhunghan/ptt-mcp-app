@@ -56,6 +56,8 @@ const HOLDS: Partial<Record<PttErrorCode, number | undefined>> = {
 };
 /** Trying again during these makes it worse, also when the person saves the login again. */
 const LOCKS = new Set<PttErrorCode>(["account_locked", "too_many_logins"]);
+/** A try that ended like this doesn't tell whether a lock is over */
+const NOTHING_SAID = new Set<PttErrorCode>(["connection_lost", "no_answer", "unexpected_screen", "overloaded", "maintenance"]);
 
 /** `limited`: this server signed in too often. `no_login`: none is saved. The others are PTT's. */
 export type Refusal = PttErrorCode | "limited" | "no_login" | "failed";
@@ -182,7 +184,7 @@ export class PttAccount {
   }
 
   private async leaveAlone(err: PttError): Promise<void> {
-    if (!(err.code in HOLDS)) return;
+    if (!(err.code in HOLDS) || (NOTHING_SAID.has(err.code) && (await this.lock()))) return;
     const wait = err.wait ?? HOLDS[err.code];
     await this.storage.put("hold", { code: err.code, since: this.now(), ...(wait !== undefined && { until: this.now() + wait }) } satisfies Hold);
   }
@@ -394,6 +396,8 @@ export class PttAccount {
 
   private drop(): void {
     clearTimeout(this.idle);
+    // A lock that couldn't be written down: the next use looks again
+    if (this.session && lockedOut(this.session)) return;
     this.session?.close();
     this.session = null;
   }

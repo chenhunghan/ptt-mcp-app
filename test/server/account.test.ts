@@ -210,6 +210,21 @@ describe("when PTT turns the account away", () => {
     expect((await it.use()).ok).toBe(true);
   });
 
+  it.each(["overloaded", "no connection"])("keeps to the lock when an earlier try didn't tell whether it's over (%s)", async (how) => {
+    const it = await loggedIn();
+    await rest(it);
+    it.ptt.refusal = LOCKED;
+    await it.use();
+    if (how === "overloaded") it.ptt.refusal = "系統過載, 請稍後再來";
+    else it.ptt.down = true;
+    expect((await soon(it.account.tryAgain())).ok).toBe(false);
+    it.ptt.down = false;
+    await pass(HOUR);
+    const { connections } = it.ptt;
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.connections).toBe(connections);
+  });
+
   it("never sends a refused password again by itself", async () => {
     const it = await loggedIn();
     it.ptt.passwords.reader = "changed1";
@@ -516,6 +531,16 @@ describe("a PTT that hangs up while nobody uses it", () => {
     await pass(100);
     await expect(it.account.run("user", { id: "friend" })).rejects.toThrow("full");
     put.mockRestore();
+    const next = await loggedIn();
+    await pass(MINUTE);
+    next.ptt.hangsUpWith = LOCK;
+    const full = vi.spyOn(next.storage, "put").mockImplementation(async (key) => {
+      if (key === "hold") throw new Error("full");
+    });
+    expect(await soon(next.account.saveLogin(READER))).toMatchObject({ ok: false, code: "failed" });
+    full.mockRestore();
+    expect(await next.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(next.ptt.signIns).toHaveLength(1);
     expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
     expect(it.ptt.signIns).toHaveLength(1);
   });

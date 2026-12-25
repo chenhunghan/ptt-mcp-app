@@ -139,7 +139,7 @@ async function tryAgain(at: At): Promise<Response> {
     t,
     title: t.about.sureTitle,
     body: `<p>${locked ? t.about.lockWarning : escapeHtml(reason(t, login.hold.code, login.hold.waitMs))}</p>
-<form method="post">${action("others")}<div class="end"><button class="go"${logsIn(t)}>${t.about.sure}</button>${quiet(PATH, t.about.wait)}</div></form>`,
+<form method="post">${action("others")}${locked ? hiddenField("locked", "yes") : ""}<div class="end"><button class="go"${logsIn(t)}>${t.about.sure}</button>${quiet(PATH, t.about.wait)}</div></form>`,
   });
 }
 
