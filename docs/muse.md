@@ -46,8 +46,8 @@ ask is between you and the user:
 
 ## Routines
 
-Don't check more often than once an hour. PTT locks accounts that sign in too
-often, and this server signs in at most 20 times a day.
+Don't check more often than every two hours. PTT locks accounts that sign in
+too often, and this server signs in at most 20 times a day.
 
 ## Verify
 
