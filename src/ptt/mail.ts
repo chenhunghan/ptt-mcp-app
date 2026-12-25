@@ -6,7 +6,7 @@ import type { Screen } from "./screen.ts";
 import { KEY, type Match, type Session, press } from "./session.ts";
 import { checkLine, checkText, checkUserId } from "./text.ts";
 import { width } from "./big5uao.ts";
-import { EDITOR, sameTitle, typeText } from "./write.ts";
+import { EDITOR, HELD_BACK, heldBack, sameTitle, typeText } from "./write.ts";
 
 const MAIL_LIST: Match = /信件列表[^\n]*離開[^\n]*$/;
 const MAIL_MENU: Match = /電子郵件[^\n]*$/;
@@ -95,11 +95,12 @@ export async function sendMail(session: Session, to: string, title: string, text
   if (opened === "notice") throw refused(session, `PTT can't send mail to ${user}`);
   await typeText(session, body);
 
-  const expected = { signature: /請選擇簽名檔/, copy: /已順利寄出[^\n]*底稿|自存底稿/, sent: /信件已寄出/, notice: /\n ◆ [^\n]*$/, done: ANY_KEY, menu: MAIL_MENU } satisfies Record<string, Match>;
+  const expected = { signature: /請選擇簽名檔/, copy: /已順利寄出[^\n]*底稿|自存底稿/, sent: /信件已寄出/, held: HELD_BACK, notice: /\n ◆ [^\n]*$/, done: ANY_KEY, menu: MAIL_MENU } satisfies Record<string, Match>;
   let answer = await sendOnce(session, "The mail", press`s${KEY.enter}`, expected);
   if (answer === "signature") answer = await sendOnce(session, "The mail", press`0${KEY.enter}`, expected);
   if (answer === "notice") throw refused(session, "PTT didn't send the mail");
+  if (answer === "held") throw await heldBack(session, "the mail");
   // PTT asks about a copy only once the mail is on its way
   if (answer === "copy") await session.step(press`n${KEY.enter}`, { sent: /信件已寄出/, done: ANY_KEY, menu: MAIL_MENU }).catch(() => {});
-  else if (answer === "menu") throw new PttError("result_unknown", "PTT went back to the menu without saying that the mail was sent");
+  else if (answer !== "sent") throw new PttError("result_unknown", "PTT didn't say that it sent the mail, so it may or may not have worked");
 }

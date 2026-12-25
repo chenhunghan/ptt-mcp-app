@@ -27,6 +27,11 @@ export class SmallBbs {
   posts: { board: string; title: string; text: string }[] = [];
   mails: { to: string; title: string; text: string }[] = [];
 
+  /** What it says to a new post or mail that it doesn't take: a page of its own, as its check of the text does, or a line */
+  refuses: { page: string } | { line: string } | undefined;
+  /** How often it asks for the signature before it saves */
+  signatures = 0;
+
   /** How often keys were typed */
   rounds = 0;
   /** It hangs up at this round: so many ms after its answer, or before it */
@@ -202,11 +207,19 @@ export class SmallBbs {
   }
 
   private editor(text: string, save: (text: string) => void, back: () => Page): Page {
+    const finish = (asked = 0): void => {
+      const { refuses, signatures } = this;
+      if (asked < signatures) this.go(this.field("請選擇簽名檔 (1-9, 0=不加 x=隨機)[0]: ", () => finish(asked + 1)));
+      // Behind its page is the editor again, with the text still in it
+      else if (refuses && "page" in refuses) this.go(this.notice(refuses.page, ANY_KEY, () => self));
+      else if (refuses) this.go(this.notice("", ` ◆ ${refuses.line}  [按任意鍵繼續]`, back));
+      else save(text);
+    };
     const self: Page = {
       text: () => rows(text, " 編輯文章  (^X)存檔 (h)說明"),
       key: (key) => {
         if (key === "\r") text += "\n";
-        else if (key === "\x18") this.go(this.field("確定要儲存檔案嗎？(S)儲存 (A)放棄 (E)繼續 ", (answer) => (answer === "s" ? save(text) : this.go(answer === "a" ? back() : self))));
+        else if (key === "\x18") this.go(this.field("確定要儲存檔案嗎？(S)儲存 (A)放棄 (E)繼續 ", (answer) => (answer === "s" ? finish() : this.go(answer === "a" ? back() : self))));
         else if (key >= " ") text += key;
       },
     };

@@ -49,3 +49,46 @@ describe("a write that PTT hangs up on", { timeout: 60_000 }, () => {
     }
   });
 });
+
+describe("a post or a mail that PTT doesn't take", () => {
+  const NEW = ["ptt_post", "ptt_reply", "ptt_send_mail"];
+
+  it.each(NEW)("is said not to be sent when PTT's check of the text held it back (%s)", async (tool) => {
+    const it = await on((bbs) => (bbs.refuses = { page: " 內容檢查   未送出\n\n  這個內容不能張貼" }));
+    expect(await it.call(tool)).toEqual({ error: true, text: expect.stringMatching(/^PTT held .* back.* Nothing was (posted|sent)\./) });
+    expect(it.done()).toBe(0);
+    // It's out of the editor: the next keys aren't typed into the text
+    it.bbs.refuses = undefined;
+    expect(await it.call("ptt_comment")).toMatchObject({ error: false });
+    expect(await it.call(tool)).toMatchObject({ error: false });
+    expect(it.done()).toBe(2);
+  });
+
+  it.each(NEW)("isn't called sent when PTT shows a page that isn't known (%s)", async (tool) => {
+    const { call, done } = await on((bbs) => (bbs.refuses = { page: "  請稍後再試" }));
+    expect(await call(tool)).toEqual({ error: true, text: expect.stringContaining("may or may not have worked") });
+    expect(done()).toBe(0);
+  });
+
+  it.each(NEW)("isn't called sent when PTT asks for the signature again and again (%s)", async (tool) => {
+    const { call, done } = await on((bbs) => (bbs.signatures = 3));
+    expect(await call(tool)).toEqual({ error: true, text: expect.stringContaining("may or may not have worked") });
+    expect(done()).toBe(0);
+  });
+
+  it.each(NEW)("is sent once when PTT asks for the signature, and says so (%s)", async (tool) => {
+    const { bbs, call, done } = await on((bbs) => (bbs.signatures = 1));
+    expect(await call(tool)).toMatchObject({ error: false });
+    expect(done()).toBe(1);
+    bbs.refuses = { line: "系統錯誤: 無法寫入檔案。" };
+    expect(await call(tool)).toEqual({ error: true, text: "PTT says: 系統錯誤: 無法寫入檔案。" });
+    expect(done()).toBe(1);
+  });
+
+  it("isn't taken for one when a title in the list has PTT's words for it", async () => {
+    const { bbs, call } = await on();
+    expect(await call("ptt_post", { ...WRITES["ptt_post"], title: "信件未送出", text: "未寄出" })).toMatchObject({ error: false });
+    expect(await call("ptt_send_mail", { to: "friend", title: "信件未送出", text: "未寄出" })).toMatchObject({ error: false });
+    expect([bbs.posts.length, bbs.mails.length]).toEqual([1, 1]);
+  });
+});
