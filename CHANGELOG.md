@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.3.0](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.2.1...ptt-mcp-app-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* assistants may use this in routines, and are told to be proactive ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+
+
+### Bug Fixes
+
+* delete only the mail that was meant, also when two go at once ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* don't call a post or a mail sent when PTT held it back ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* don't call something empty or 0 when it isn't known ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* don't say "logged in" when the login was removed meanwhile ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* don't say "Nothing was sent" about a post, mail or deletion that PTT already took ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* don't sign in during a lock from a form that was still open ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* don't take a page that comes late for the answer to what's typed next ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* end an unused connection also after the computer's clock was put back ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* go on with the saved login when PTT turns another account away ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* keep a lock when trying earlier didn't tell whether it's over ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* keep the connection that works when a login is saved and no sign-in is left ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* keep working when the first visitor leaves while the encryption key loads ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* remember a lock that PTT shows while nobody uses the connection ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* say that nobody knows when the answer to a post, comment or mail gets lost ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* say when some posts in a list couldn't be read ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* show all favourite boards, and say when boards are left out ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* show what an author added below a post without comments ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* sign in once after a double click on "Try now" or with a code ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* tell Muse to check at most every two hours ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* wait before the next sign-in also when PTT hangs up right after something was done ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+* work again at once after the encryption key couldn't be loaded ([f115f39](https://github.com/chenhunghan/ptt-mcp-app/commit/f115f390240100aa943f8645cff5d107d67187b4))
+
 ## [0.2.1](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.2.0...ptt-mcp-app-v0.2.1) (2026-12-25)
 
 
