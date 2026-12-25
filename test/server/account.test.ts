@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PttAccount } from "../../src/account.ts";
+import { PttAccount, type Saved } from "../../src/account.ts";
 import { Sealer } from "../../src/crypto.ts";
 import { PttError } from "../../src/ptt/index.ts";
 import type { Tasks } from "../../src/tasks.ts";
@@ -257,6 +257,40 @@ describe("the login", () => {
     const it = setUp();
     const twice = await soon(Promise.all([it.account.saveLogin(READER), it.account.saveLogin({ ...READER })]));
     expect([twice, it.ptt.signIns.length]).toEqual([[{ ok: true }, { ok: true }], 1]);
+  });
+
+  it("is tried again once after a double click, whatever PTT says", async () => {
+    const it = setUp();
+    it.ptt.code = "123456";
+    await soon(it.account.saveLogin(READER));
+    const twice = async (press: () => Promise<Saved>) => {
+      const before = it.ptt.signIns.length;
+      const [first, second] = await soon(Promise.all([press(), press()]));
+      expect(second).toEqual(first);
+      // The second click can also come after the answer
+      await pass(3000);
+      expect(await soon(press())).toEqual(first);
+      return [first.ok || first.code, it.ptt.signIns.length - before];
+    };
+    expect(await twice(() => it.account.submitCode("000000"))).toEqual(["wrong_two_factor", 1]);
+    expect(await twice(() => it.account.tryAgain())).toEqual(["needs_two_factor", 1]);
+    // Something else goes through at once, and so does the same later on
+    it.ptt.others = "too many";
+    expect(await twice(() => it.account.submitCode("123456"))).toEqual(["too_many_connections", 1]);
+    it.ptt.code = undefined;
+    await pass(MINUTE);
+    expect(await twice(() => it.account.tryAgain())).toEqual(["too_many_connections", 1]);
+    expect(await twice(() => it.account.tryAgain(true))).toEqual([true, 1]);
+  });
+
+  it("is tried again after it was entered anew, not answered from before", async () => {
+    const it = await loggedIn();
+    await rest(it);
+    it.ptt.passwords.reader = "changed1";
+    expect(await soon(it.account.tryAgain())).toMatchObject({ code: "wrong_password" });
+    expect(await soon(it.account.saveLogin({ id: "reader", password: "changed1" }))).toEqual({ ok: true });
+    expect(await soon(it.account.tryAgain())).toEqual({ ok: true });
+    expect(it.ptt.signIns).toHaveLength(3);
   });
 
   it("is gone when it's removed, with the connection", async () => {

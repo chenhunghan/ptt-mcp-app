@@ -17,7 +17,8 @@ const FIRST_PIN = "keeps the first of several PINs sent at once, and tells the o
 const RULES = [
   ["sign-ins: a limit", "src/account.ts", `if (!room.ok) throw new NotNow({ code: "limited", message: \`This server signs in`, `if (false) throw new NotNow({ code: "limited", message: \`This server signs in`, "server/account", "counts each before it's made, also those that fail"],
   ["sign-ins: a limit for the day", "src/account.ts", `rateLimits([SIGN_INS.hour, SIGN_INS.day])`, `rateLimits([SIGN_INS.hour])`, "server/account", "counts them for the day too"],
-  ["sign-ins: a double click is one", "src/account.ts", `if (this.saving?.login === same && this.now() < this.saving.until) return this.saving.saved;`, ``, "server/account", "is one sign-in after a double click"],
+  ["sign-ins: a double click is one", "src/account.ts", `if (last?.form === form && this.now() < last.until) return last;`, ``, "server/account", "is one sign-in after a double click"],
+  ["sign-ins: a double click is one, also to try again", "src/account.ts", `this.once(this.trying, `, `this.once(null, `, "server/account", "is tried again once after a double click, whatever PTT says"],
   ["one connection for everyone", "src/account.ts", `if (this.session?.open) return this.session;`, ``, "server/account", "is shared by everyone, for one thing at a time"],
   ["one thing at a time", "src/account.ts", `const done = this.queue.then(step);`, `const done = Promise.resolve().then(step);`, "server/account", "is shared by everyone, for one thing at a time"],
   ["an unused connection ends", "src/account.ts", `this.idle = setTimeout(`, `this.idle ??= undefined as never; void (`, "server/account", "stays for a while after the last use, then says goodbye"],
@@ -39,7 +40,7 @@ const RULES = [
   ["no faster than a person", "src/ptt/session.ts", `if (typed) await this.pause();`, ``, "ptt/login", "isn't faster than a person's, also with no answer to wait for"],
 
   ["the person's other sessions stay", "src/ptt/login.ts", `endOtherSessions ? "y" : "n"`, `"y"`, "ptt/login", "keeps the person's other sessions"],
-  ["the person's other sessions stay: the server", "src/account.ts", `endOtherSessions = false): Promise<Saved> {\n    const same`, `endOtherSessions = true): Promise<Saved> {\n    const same`, "server/account", "leaves the person's other sessions alone"],
+  ["the person's other sessions stay: the server", "src/account.ts", `endOtherSessions = false): Promise<Saved> {\n    const last`, `endOtherSessions = true): Promise<Saved> {\n    const last`, "server/account", "leaves the person's other sessions alone"],
   ["the person's other sessions stay: later sign-ins", "src/account.ts", `const endOtherSessions = o.endOtherSessions ?? false;`, `const endOtherSessions = o.endOtherSessions ?? true;`, "server/account", "leaves the person's other sessions alone"],
   ["the record of failed attempts stays", "src/ptt/login.ts", `result.failedAttempts = true;\n        await answer(press\`n`, `result.failedAttempts = true;\n        await answer(press\`y`, "ptt/login", "tells about failed attempts, and leaves PTT's record of them to the person"],
 

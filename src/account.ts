@@ -25,7 +25,7 @@ const IDLE = { usual: 5 * MINUTE, withCode: 30 * MINUTE };
 const DOUBTFUL_MS = 45_000;
 /** Apps give up on a tool after about a minute */
 const TASK_MS = 50_000;
-/** A second click on "Log in" can come this long after the first one was done */
+/** A second click on a button can come this long after the first one was done */
 const SECOND_CLICK_MS = 10_000;
 
 /** What keeps this server from signing in, until a time or until the person does something about it. */
@@ -75,6 +75,13 @@ export interface Status extends LoginInfo {
   signInsLeft: { hour: number; day: number };
 }
 
+/** A form that signs in to PTT, as it was sent */
+interface Sent {
+  form: string;
+  saved: Promise<Saved>;
+  until: number;
+}
+
 interface StoredLogin {
   id: string;
   password: string;
@@ -114,7 +121,8 @@ export class PttAccount {
   private lastUsed = 0;
   private idle: ReturnType<typeof setTimeout> | undefined;
   private queue: Promise<unknown> = Promise.resolve();
-  private saving: { login: string; saved: Promise<Saved>; until: number } | null = null;
+  private saving: Sent | null = null;
+  private trying: Sent | null = null;
 
   constructor({ storage, vault, sealer, connect, tasks, now = Date.now, pace }: AccountOptions) {
     this.storage = storage;
@@ -236,15 +244,21 @@ export class PttAccount {
     return !hold || (hold.until !== undefined && hold.until <= this.now()) ? null : hold;
   }
 
-  /** Signs in once with a new login and keeps it only if PTT took it. A form sent twice (a double click) is one sign-in too. */
+  /** A form sent twice (a double click) is one sign-in: the second one gets the answer of the first. */
+  private once(last: Sent | null, form: string, signIn: () => Promise<Saved>): Sent {
+    if (last?.form === form && this.now() < last.until) return last;
+    const sent = { form, saved: this.alone(signIn), until: Infinity };
+    const done = () => (sent.until = this.now() + SECOND_CLICK_MS);
+    sent.saved.then(done, done);
+    return sent;
+  }
+
+  /** Signs in once with a new login and keeps it only if PTT took it. */
   saveLogin(login: { id: string; password: string }, endOtherSessions = false): Promise<Saved> {
-    const same = JSON.stringify([login, endOtherSessions]);
-    if (this.saving?.login === same && this.now() < this.saving.until) return this.saving.saved;
-    const saving = { login: same, saved: this.alone(() => this.signInAndSave(login, endOtherSessions)), until: Infinity };
-    this.saving = saving;
-    const done = () => (saving.until = this.now() + SECOND_CLICK_MS);
-    saving.saved.then(done, done);
-    return saving.saved;
+    const last = this.saving;
+    this.saving = this.once(last, JSON.stringify([login, endOtherSessions]), () => this.signInAndSave(login, endOtherSessions));
+    if (this.saving !== last) this.trying = null;
+    return this.saving.saved;
   }
 
   private async signInAndSave(login: { id: string; password: string }, endOtherSessions: boolean): Promise<Saved> {
@@ -280,7 +294,7 @@ export class PttAccount {
   }
 
   private again(o: { code?: string; endOtherSessions?: boolean }): Promise<Saved> {
-    return this.alone(async () => {
+    this.trying = this.once(this.trying, JSON.stringify(o), async () => {
       if (this.session?.open) return { ok: true };
       const stored = await this.open<StoredLogin>("login");
       if (!stored) return { ok: false, code: "no_login", message: "No PTT account is set up." };
@@ -293,6 +307,7 @@ export class PttAccount {
         return this.explain(err, false);
       }
     });
+    return this.trying.saved;
   }
 
   async loginInfo(): Promise<LoginInfo | null> {
@@ -314,7 +329,7 @@ export class PttAccount {
 
   forgetLogin(): Promise<void> {
     return this.alone(async () => {
-      this.saving = null;
+      this.saving = this.trying = null;
       await this.leave();
       const hold = await this.hold();
       // A lock is on the account, also when it's entered again
