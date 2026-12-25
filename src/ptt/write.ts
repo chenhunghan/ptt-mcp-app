@@ -191,10 +191,12 @@ async function save(session: Session, me: string, board: string, title: string):
   return { board, title, aid: undefined, url: undefined };
 }
 
+/** A title without what's put before it in an answer */
+export const bareTitle = (title: string) => title.replace(/^\s*(Re|Fw):\s*/i, "").replace(/\s+/g, " ").trim();
+
 /** PTT cuts titles in its list and ends them with "…". */
 export function sameTitle(listed: string, title: string): boolean {
-  const bare = (text: string) => text.replace(/^(Re|Fw):\s*/i, "").replace(/\s+/g, " ").trim();
-  return bare(title).startsWith(bare(listed).replace(/…$/, "").trimEnd());
+  return bareTitle(title).startsWith(bareTitle(listed).replace(/…$/, "").trimEnd());
 }
 
 /** Deletes one of the person's own posts. */

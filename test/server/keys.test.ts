@@ -10,6 +10,11 @@ async function onBbs() {
   const { client, call } = await signedInAssistant(bbs.connect);
   /** What a call types, and its answer */
   const typedBy = async (tool: string, args: Record<string, unknown>): Promise<Answer & { typed: string }> => {
+    // A mail is only deleted after it was listed
+    if (tool === "ptt_delete_mail") {
+      bbs.inbox = [{ from: "friend", title: "第 1 封信", text: "只給你看" }];
+      await call("ptt_mails");
+    }
     bbs.typed = "";
     return { ...(await call(tool, args)), typed: bbs.typed };
   };

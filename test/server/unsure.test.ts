@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PttAccount } from "../../src/account.ts";
-import { Sealer } from "../../src/crypto.ts";
-import { createTasks } from "../../src/tasks.ts";
-import { Vault } from "../../src/vault.ts";
-import { assistant } from "../support/assistant.ts";
-import { MemoryStorage } from "../support/memory-storage.ts";
-import { SmallBbs } from "../support/small-bbs.ts";
-import { fakeTime, soon } from "../support/time.ts";
+import { assistant, onSmallBbs } from "../support/assistant.ts";
+import type { SmallBbs } from "../support/small-bbs.ts";
+import { fakeTime } from "../support/time.ts";
 
 beforeEach(() => void fakeTime());
 afterEach(() => void vi.useRealTimers());
@@ -21,17 +16,14 @@ const WRITES: Record<string, Record<string, unknown>> = {
   ptt_delete_mail: { number: 1, title: "第 1 封信" },
 };
 
-/** An assistant on a BBS that's set up like this once it's signed in, with the pauses there are on PTT */
+/** Set up like this once the mails are listed, as they have to be before one is deleted */
 async function on(set: (bbs: SmallBbs) => void = () => {}) {
-  const bbs = new SmallBbs();
-  const storage = new MemoryStorage();
-  const account = new PttAccount({ storage, vault: new Vault(storage), sealer: new Sealer(async () => "a".repeat(64)), connect: bbs.connect, tasks: createTasks() });
-  expect(await soon(account.saveLogin({ id: "reader", password: "test1234" }))).toEqual({ ok: true });
-  const { call } = await assistant(account);
+  const { bbs, account, call } = await onSmallBbs();
+  expect(await call("ptt_mails")).toMatchObject({ error: false });
   bbs.rounds = 0;
   set(bbs);
   const done = () => [bbs.comments, bbs.posts, bbs.mails, bbs.deleted].flat().length;
-  return { bbs, account, done, call: (tool: string, args = WRITES[tool]!) => soon(call(tool, args)) };
+  return { bbs, account, done, call: (tool: string, args = WRITES[tool]!) => call(tool, args) };
 }
 
 /** What an answer says became of a write */

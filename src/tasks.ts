@@ -1,6 +1,7 @@
 /** What this server does on PTT, one function for each thing a tool needs. Runs where the connection is. */
 import { boardInfo, boardNames, favouriteBoards, openBoard, searchBoards, type BoardEntry, type BoardInfo, type Search } from "./ptt/board.ts";
 import { comment } from "./ptt/comment.ts";
+import { PttError } from "./ptt/errors.ts";
 import { firstPostSince, openList, pinnedPosts, postsInRange, type PostEntry, type PostRef } from "./ptt/list.ts";
 import { deleteMail, listMails, type Mail, type Mailbox, type MailEntry, readMail, sendMail } from "./ptt/mail.ts";
 import { type Comment, type Post, readPost } from "./ptt/read.ts";
@@ -63,7 +64,8 @@ export interface TaskInputs {
   post: NewPost;
   reply: { board: string; aid: string; text: string };
   deletePost: { board: string; aid: string };
-  mails: { count: number; before?: number };
+  /** `shown`: the person's assistant sees their numbers, and can use them */
+  mails: { count: number; before?: number; shown?: boolean };
   mail: { index: number };
   sendMail: { to: string; title: string; text: string };
   deleteMail: { index: number; title: string };
@@ -110,6 +112,9 @@ export function createTasks(now: () => number = Date.now): Tasks {
   /** Posts read just before, for their further pages */
   const read = new Map<string, { at: number; post: Post }>();
   const forget = <T>(task: Promise<T>) => task.finally(() => read.clear());
+  /** Numbers of one person's mails that were shown and are still right. PTT gives a mail nothing else that names it. */
+  let shownTo = { me: "", numbers: new Set<number>() };
+  const mailsOf = (me: string) => (shownTo.me === me ? shownTo : (shownTo = { me, numbers: new Set<number>() })).numbers;
 
   async function posts(session: Session, { board: name, by, count, before, since, until, popular }: PostsInput): Promise<PostsAnswer> {
     const { board, last } = await openList(session, name, by);
@@ -174,13 +179,27 @@ export function createTasks(now: () => number = Date.now): Tasks {
     post: ({ session, me }, input) => forget(post(session, me, input)),
     reply: ({ session, me }, { board, aid, text }) => forget(reply(session, me, board, aid, text)),
     deletePost: ({ session, me }, { board, aid }) => forget(deletePost(session, me, board, aid)),
-    mails: ({ session }, { count, before }) => listMails(session, count, before),
-    mail: ({ session }, { index }) => readMail(session, index),
+    async mails({ session, me }, { count, before, shown }) {
+      const mailbox = await listMails(session, count, before);
+      if (shown) for (const { index } of mailbox.mails) mailsOf(me).add(index);
+      return mailbox;
+    },
+    async mail({ session, me }, { index }) {
+      const mail = await readMail(session, index);
+      mailsOf(me).add(index);
+      return mail;
+    },
     sendMail: async ({ session }, { to, title, text }) => {
       await sendMail(session, to, title, text);
       return null;
     },
-    deleteMail: ({ session }, { index, title }) => deleteMail(session, index, title),
+    async deleteMail({ session, me }, { index, title }) {
+      const numbers = mailsOf(me);
+      if (!numbers.has(index)) throw new PttError("changed_meanwhile", `Mail ${index} can be another one by now. Nothing was deleted. List the mails again.`);
+      // From here on those after it may have moved down
+      for (const number of numbers) if (number >= index) numbers.delete(number);
+      return deleteMail(session, index, title);
+    },
     user: ({ session }, { id }) => getUser(session, id),
   };
 }

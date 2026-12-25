@@ -33,7 +33,7 @@ The same Durable Object class, tools and pages as on Cloudflare; `src/local/` on
 - **The person's other sessions stay**: "delete other logins?" gets *n* unless they press the button for it.
 - **No text is ever a key.** An Enter in somebody's words would end the field, and the rest would be commands, also for a tool that only reads. `Session.step` refuses a string with a control character; what is a key stands in `press` (`session.ts`), written out by the code. That's the last look: `src/ptt/text.ts` has checks for each kind of text, with a message that says what's wrong. `test/server/keys.test.ts` has a line for every text a tool takes.
 - **A write is sent once.** Use `sendOnce`. When its result isn't seen, the answer is `result_unknown` and says how to check. Nothing repeats it, at any level.
-- What changes something names its post by link or code, never by a number: numbers move.
+- What changes something names its post by link or code, never by a number: numbers move. A mail has only a number, so it's deleted only by one that was shown and that no deletion has moved since (`mailsOf` in `tasks.ts`), and only under its title.
 - What others wrote stands between marks they can't guess (`quoted`). Never put it outside them, except titles and names in an answer about what was just done.
 - Never log requests, tool arguments, answers, passwords or codes. Observability is off in `wrangler.jsonc`.
 - The password, a code and the PIN are entered only on the server's own pages, never in a chat: no tool takes one, also not a future one for changing the password. No PIN has to be longer than 6 characters.

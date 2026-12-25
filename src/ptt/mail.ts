@@ -6,7 +6,7 @@ import type { Screen } from "./screen.ts";
 import { KEY, type Match, type Session, press } from "./session.ts";
 import { checkLine, checkText, checkUserId } from "./text.ts";
 import { width } from "./big5uao.ts";
-import { EDITOR, HELD_BACK, heldBack, sameTitle, typeText } from "./write.ts";
+import { EDITOR, HELD_BACK, bareTitle, heldBack, sameTitle, typeText } from "./write.ts";
 
 const MAIL_LIST: Match = /信件列表[^\n]*離開[^\n]*$/;
 const MAIL_MENU: Match = /電子郵件[^\n]*$/;
@@ -67,7 +67,7 @@ export async function readMail(session: Session, index: number): Promise<Mail> {
 /** Deletes a mail. The numbers move with every deletion, so the title has to match as well. */
 export async function deleteMail(session: Session, index: number, title: string): Promise<MailEntry> {
   const mail = await goToMail(session, index);
-  if (!title.trim() || !(sameTitle(mail.title, title) || sameTitle(title, mail.title))) {
+  if (!bareTitle(title) || !(sameTitle(mail.title, title) || sameTitle(title, mail.title))) {
     throw new PttError("changed_meanwhile", `Mail ${index} is "${mail.title}" from ${mail.author}, not "${title}". Nothing was deleted. List the mails again.`);
   }
   const asked = await session.step("d", { confirm: /請確定刪除\s*\(Y\/N\)|刪除[^\n]*\[?[yY]\/[nN]\]?/, notice: ANY_KEY, list: MAIL_LIST });

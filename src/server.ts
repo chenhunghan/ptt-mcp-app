@@ -241,7 +241,7 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
     "The user's mails on PTT, newest first: number, date, sender and title.",
     { count: z.int().min(1).max(POSTS.most).default(POSTS.usual), before: z.int().min(2).optional().describe("Only mails with a lower number, for older ones") },
     async ({ count, before }) => {
-      const { mails, used, capacity } = await on("mails", { count, ...(before && { before: before - 1 }) });
+      const { mails, used, capacity } = await on("mails", { count, shown: true, ...(before && { before: before - 1 }) });
       if (!mails.length) return ok("No mails.");
       const lines = mails.toReversed().map(({ index, unread, date, author, title }) => `${index} ${date} ${unread ? "unread " : ""}${author} ${title}`);
       return ok(`${mails.length} mails. The mailbox holds ${used} of ${capacity}.`, quoted(lines.join("\n")), mails[0]!.index > 1 && `Older ones: before=${mails[0]!.index}`);
@@ -278,7 +278,7 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
     "ptt_delete_mail",
     "Delete a mail",
     REMOVE,
-    "Deletes one of the user's mails. It can't be undone. The numbers of later mails move down by one.",
+    "Deletes one of the user's mails. It can't be undone. The numbers of later mails move down by one: delete the highest number first, or list the mails again in between.",
     { number: z.int().min(1), title: z.string().min(1).describe("Its title from ptt_mails, to be sure it's the right one") },
     async ({ number, title }) => {
       const mail = await on("deleteMail", { index: number, title }, "List the mails again before trying again.");

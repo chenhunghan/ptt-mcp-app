@@ -8,6 +8,8 @@ import { createTasks } from "../../src/tasks.ts";
 import { Vault } from "../../src/vault.ts";
 import { MemoryStorage } from "./memory-storage.ts";
 import { RECORDING } from "./ptt.ts";
+import { SmallBbs } from "./small-bbs.ts";
+import { soon } from "./time.ts";
 
 export const ORIGIN = "https://ptt.example.workers.dev";
 export type Answer = { error: boolean; text: string };
@@ -24,6 +26,18 @@ export async function assistant(account: Account) {
     return { error: Boolean(isError), text: (content as { text: string }[]).map(({ text }) => text).join("\n") };
   };
   return { client, call };
+}
+
+/** An assistant on a BBS that's set up like this once somebody is signed in, with the pauses there are on PTT. For tests with fake timers. */
+export async function onSmallBbs(set: (bbs: SmallBbs) => void = () => {}) {
+  const bbs = new SmallBbs();
+  const storage = new MemoryStorage();
+  const account = new PttAccount({ storage, vault: new Vault(storage), sealer: new Sealer(async () => "a".repeat(64)), connect: bbs.connect, tasks: createTasks() });
+  const saved = await soon(account.saveLogin({ id: "reader", password: "test1234" }));
+  if (!saved.ok) throw new Error(saved.message);
+  const { call } = await assistant(account);
+  set(bbs);
+  return { bbs, account, call: (tool: string, args: Record<string, unknown> = {}) => soon(call(tool, args)) };
 }
 
 /** The same, with PTT behind it and somebody signed in. */

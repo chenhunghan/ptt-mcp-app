@@ -16,8 +16,8 @@ const LEFT = "\x1bOD";
 const KEYS = /\x1bO[A-D]|\x1b\[\d~|[^]/g;
 /** The post under the cursor of every list */
 const POST = { number: 2, author: "reader", title: "[閒聊] 晚餐", aid: "1h3aQavy" };
-const MAIL = { from: "friend", title: "第 1 封信", text: "只給你看" };
 const ANY_KEY = " ▄▄▄ 請按任意鍵繼續 ▄▄▄";
+const GONE: Page = { text: () => rows("此次停留時間: 1 分", ANY_KEY), key: () => {} };
 
 export class SmallBbs {
   /** What was typed, all of it */
@@ -26,6 +26,8 @@ export class SmallBbs {
   deleted: string[] = [];
   posts: { board: string; title: string; text: string }[] = [];
   mails: { to: string; title: string; text: string }[] = [];
+  /** The person's own mails. A deletion moves those after it up. */
+  inbox = [{ from: "friend", title: "第 1 封信", text: "只給你看" }];
 
   /** What it says to a new post or mail that it doesn't take: a page of its own, as its check of the text does, or a line */
   refuses: { page: string } | { line: string } | undefined;
@@ -39,9 +41,10 @@ export class SmallBbs {
   /** Its answer at this round, or every answer, takes so many ms to arrive. Later ones don't overtake it, or there's only one for all that was asked meanwhile. */
   slow: { round?: number; ms: number; once?: boolean } | undefined;
 
-  private page: Page = this.field("請輸入代號: ", () => this.go(this.field("請輸入您的密碼: ", () => this.go(this.menu()))));
+  private page: Page = GONE;
 
   connect: Connect = async (events) => {
+    this.go(this.field("請輸入代號: ", () => this.go(this.field("請輸入您的密碼: ", () => this.go(this.menu())))));
     let asked = 0;
     let open = true;
     let arrives = 0;
@@ -119,7 +122,7 @@ export class SmallBbs {
   private items: Record<string, () => Page> = {
     F: () => this.boards(),
     G: () => this.field("您確定要離開嗎？ ", () => this.go(GONE)),
-    M: () => this.menu("電子郵件", { R: () => this.mailbox(), S: () => this.field("請輸入使用者代號: ", (to) => this.go(this.field("主題：", (title) => this.go(this.letter(to, title))))) }),
+    M: () => this.menu("電子郵件", { R: () => (this.inbox.length ? this.mailbox() : this.notice("", " ◆ 您沒有來信  [按任意鍵繼續]", this.items["M"]!)), S: () => this.field("請輸入使用者代號: ", (to) => this.go(this.field("主題：", (title) => this.go(this.letter(to, title))))) }),
     T: () => this.menu("聊天說話", { Q: () => this.field("請輸入使用者代號: ", (id) => this.go(this.notice(`《ＩＤ暱稱》${id} (測試)《登入次數》1 次\n《個人名片》`, ANY_KEY, () => this.menu("聊天說話", {})))) }),
   };
 
@@ -185,22 +188,31 @@ export class SmallBbs {
     }, next);
   }
 
-  private mailbox(): Page {
-    const same = () => this.mailbox();
+  private mailbox(at = 1): Page {
+    const { inbox } = this;
+    const same = () => this.mailbox(Math.min(at, inbox.length));
+    const mail = inbox[at - 1];
+    const listed = inbox.map(({ from, title }, i) => `${i + 1 === at ? ">" : " "}${String(i + 1).padStart(6)} + 12/01 ${from.padEnd(12)} ${title.replace(/^(Re: )?/, (re) => (re ? "R: " : "◇ "))}`);
     return {
-      text: () => rows(`【郵件選單】\n[→]讀信\n編號 (容量:1/200篇)\n>     1 + 12/01 ${MAIL.from.padEnd(12)} ◇ ${MAIL.title}`, " 信件列表  (←)離開 (h)說明"),
+      text: () => rows(`【郵件選單】\n[→]讀信\n編號 (容量:${inbox.length}/200篇)\n${listed.join("\n")}`, " 信件列表  (←)離開 (h)說明"),
       key: (key) => {
         if (key === LEFT) this.go(this.items["M"]!());
-        else if (/\d/.test(key)) this.go(this.field(`跳至第幾項: ${key}`, () => this.go(same()), same));
+        else if (!mail) return;
+        else if (key === "$") this.go(this.mailbox(inbox.length));
+        else if (/\d/.test(key)) this.go(this.field(`跳至第幾項: ${key}`, (rest) => this.go(this.mailbox(Math.min(Number(key + rest), inbox.length))), same));
+        else if (key === "\r") this.go(this.notice(` 作者  ${mail.from}\n 標題  ${mail.title}\n\n${mail.text}`, "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~04 行  (←)離開 (h)說明", same));
         else if (key === "d") {
           const sure = (yes: string) => {
-            if (yes === "y") this.deleted.push(MAIL.title);
+            if (yes === "y") {
+              this.deleted.push(mail.title);
+              inbox.splice(at - 1, 1);
+            }
             this.go(same());
           };
           this.go(this.field("請確定刪除 (Y/N)? ", sure, same));
         }
         // Passes the mail on to someone else
-        else if (key === "x") this.go(this.field("轉達給: ", (to) => this.go(this.letter(to, `${MAIL.title} (fwd)`, MAIL.text)), same));
+        else if (key === "x") this.go(this.field("轉達給: ", (to) => this.go(this.letter(to, `${mail.title} (fwd)`, mail.text)), same));
       },
     };
   }
@@ -233,5 +245,3 @@ export class SmallBbs {
     return self;
   }
 }
-
-const GONE: Page = { text: () => rows("此次停留時間: 1 分", ANY_KEY), key: () => {} };
