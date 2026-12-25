@@ -304,8 +304,11 @@ describe("a PTT that hangs up while it's used", () => {
     const it = await loggedIn();
     it.ptt.hangsUpWith = "[PTT DDoS/BOT 偵測系統] 帳號 reader 已被暫時禁止登入\r\n無任何登入行為之後最多 12 小時後會恢復";
     expect(await it.use()).toMatchObject({ ok: false, code: "account_locked", waitMs: 12 * HOUR });
+    await pass(6 * HOUR);
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect((await it.account.loginInfo())?.hold?.waitMs).toBeLessThanOrEqual(6 * HOUR);
     it.restart();
-    await pass(11 * HOUR);
+    await pass(5 * HOUR);
     expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
     expect(it.ptt.connections).toBe(1);
   });
@@ -314,6 +317,64 @@ describe("a PTT that hangs up while it's used", () => {
     const it = await loggedIn();
     it.ptt.hangsUpWith = "[PTT DDoS/BOT 偵測系統] 暫停登入 159 小時\r\n  瀏覽 第 1/1 頁 (100%)";
     expect(await it.use()).toMatchObject({ ok: false, code: "connection_lost" });
+  });
+});
+
+describe("a PTT that hangs up while nobody uses it", () => {
+  const LOCK = "[PTT DDoS/BOT 偵測系統] 帳號 reader 已被暫時禁止登入\r\n無任何登入行為之後最多 12 小時後會恢復";
+  const hungUp = async (last: string) => {
+    const it = await loggedIn();
+    await pass(MINUTE);
+    it.ptt.drop(last);
+    await pass(100);
+    return it;
+  };
+
+  const LATER: [string, (it: Set) => Promise<unknown>][] = [
+    ["used soon", async (it) => pass(MINUTE).then(it.use)],
+    ["used later", async (it) => pass(10 * MINUTE).then(it.use)],
+    ["used after a restart", async (it) => (it.restart(), it.use())],
+    ["saved again", (it) => soon(it.account.saveLogin(READER))],
+    ["removed, and saved again", async (it) => soon(it.account.forgetLogin().then(() => it.account.saveLogin(READER)))],
+  ];
+
+  it.each(LATER)("can have locked the account (%s)", async (_, then) => {
+    const it = await hungUp(LOCK);
+    expect(await then(it)).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.signIns).toHaveLength(1);
+    // As long as PTT said, however often somebody asks
+    await pass(11 * HOUR);
+    expect(await it.account.run("user", { id: "friend" })).toMatchObject({ ok: false });
+    await pass(HOUR);
+    it.ptt.refusal = undefined;
+    expect(await soon(it.account.saveLogin(READER))).toEqual({ ok: true });
+  });
+
+  it("keeps a lock that comes with the goodbye", async () => {
+    const it = await loggedIn();
+    await pass(MINUTE);
+    it.ptt.hangsUpWith = LOCK;
+    expect(await soon(it.account.saveLogin(READER))).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.signIns).toHaveLength(1);
+  });
+
+  it("has mostly had enough of waiting, and lets the account in again at once", async () => {
+    const it = await hungUp(" 主功能表  (h)說明");
+    expect((await it.use()).ok).toBe(true);
+    expect(it.ptt.signIns).toHaveLength(2);
+  });
+
+  it.each([
+    ">     2 + 112/18 friend       □ [問題] 因DDoS/BOT偵測被暫停登入怎麼辦",
+    "    ★  M 爆12/18 friend       □ [公告] 帳號被暫時禁止登入 24 小時",
+    "●123456 + 12/01 friend       ◇ [PTT DDoS/BOT 偵測系統] 暫時禁止登入",
+  ])("can have shown a list with a title about locks: %s", async (row) => {
+    const it = await hungUp(`【板主】  看板《Test》\r\n\r\n編號\r\n${row}\r\n 文章列表  (←)離開 (h)說明`);
+    expect((await it.use()).ok).toBe(true);
+    // A real lock is one also when it's written over a list
+    const other = await hungUp(`【板主】  看板《Test》\r\n\r\n編號\r\n${row}\r\n${LOCK}`);
+    expect(await other.use()).toMatchObject({ ok: false, code: "account_locked", waitMs: expect.any(Number) });
+    expect(((await other.use()) as { waitMs: number }).waitMs).toBeLessThanOrEqual(12 * HOUR);
   });
 });
 

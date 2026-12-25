@@ -31,7 +31,9 @@ const RULES = [
   ["a code is the person's to give", "src/account.ts", `  needs_two_factor: undefined,\n  wrong_two`, `  wrong_two`, "server/account", "waits for the person's code, and then stays longer"],
 
   ["a lock: in all its words", "src/ptt/login.ts", `|暫時禁止登入/;`, `/;`, "ptt/login", "knows the lock \"帳號 reader 已被暫時禁止登入\""],
-  ["a lock: while it's used", "src/account.ts", `const locked = err instanceof NotNow ? undefined : await this.ended();`, `const locked = undefined;`, "server/account", "can have locked the account for turning pages too fast"],
+  ["a lock: while it's used", "src/account.ts", `const locked = err instanceof NotNow ? undefined : await this.ended(true);`, `const locked = undefined;`, "server/account", "can have locked the account for turning pages too fast"],
+  ["a lock: while nobody uses it", "src/account.ts", `ended: () => void this.alone(() => this.ended()).catch(() => undefined)`, ``, "server/account", "can have locked the account (used after a restart)"],
+  ["a lock: before the login is saved again", "src/account.ts", `if (this.session?.open) await logout(this.session);\n    await this.ended();`, `if (this.session?.open) await logout(this.session);\n    this.session = null;`, "server/account", "keeps a lock that comes with the goodbye"],
   ["a pause after PTT hangs up", "src/account.ts", `await this.leaveAlone(locked ?? new ConnectionLost());`, `if (locked) await this.leaveAlone(locked);`, "server/account", "is left alone for a while, whatever the reason"],
   ["a pause after PTT hangs up at the password", "src/ptt/login.ts", `right after the password", HOUR)`, `right after the password")`, "ptt/login", "reads the last page, also when PTT hangs up at once"],
   ["no faster than a person", "src/ptt/session.ts", `if (typed) await this.pause();`, ``, "ptt/login", "isn't faster than a person's, also with no answer to wait for"],

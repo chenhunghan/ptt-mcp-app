@@ -73,6 +73,8 @@ export type SessionOptions = {
   settle?: number;
   /** The least time from one round of keys to the next. */
   pace?: number | undefined;
+  /** Called when the connection ends. */
+  ended?: () => void;
 };
 
 // PTT accepts 24 to 100 rows. More rows mean fewer questions for the same text.
@@ -105,6 +107,7 @@ export class Session {
   private readonly timeout: number;
   private readonly settle: number;
   private readonly pace: number;
+  private readonly ended: (() => void) | undefined;
   private typedAt = -Infinity;
   /** The page that was read last */
   private read: string | undefined;
@@ -119,6 +122,7 @@ export class Session {
     this.timeout = options.timeout ?? TIMEOUT;
     this.settle = options.settle ?? SETTLE;
     this.pace = options.pace ?? PACE;
+    this.ended = options.ended;
   }
 
   get open(): boolean {
@@ -136,6 +140,7 @@ export class Session {
       closed: () => {
         this.lost = true;
         this.wake();
+        this.ended?.();
       },
     });
     this.transport.send(windowSize(80, this.screen.rows));

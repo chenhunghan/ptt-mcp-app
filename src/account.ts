@@ -146,7 +146,7 @@ export class PttAccount {
           session.deadline = Infinity;
         }
       } catch (err) {
-        const locked = err instanceof NotNow ? undefined : await this.ended();
+        const locked = err instanceof NotNow ? undefined : await this.ended(true);
         return this.explain(locked && (err as PttError).code !== "result_unknown" ? locked : err, WRITES.has(name));
       } finally {
         this.lastUsed = this.now();
@@ -156,13 +156,17 @@ export class PttAccount {
   }
 
   /**
-   * After PTT ended the connection while it was used. That can mean that it
-   * takes this server for a robot, so there's a pause before the next sign-in.
+   * After PTT ended the connection. It can do that with a lock at any time.
+   * While it was used, it can also mean that PTT takes this server for a robot,
+   * so there's a pause before the next sign-in.
    */
-  private async ended(): Promise<PttError | undefined> {
-    if (!this.session || this.session.open) return undefined;
-    const locked = lockedOut(this.session);
-    await this.leaveAlone(locked ?? new ConnectionLost());
+  private async ended(inUse = false): Promise<PttError | undefined> {
+    const { session } = this;
+    if (!session || session.open) return undefined;
+    // Once: the wait starts now
+    this.session = null;
+    const locked = lockedOut(session);
+    if (locked || inUse) await this.leaveAlone(locked ?? new ConnectionLost());
     return locked;
   }
 
@@ -189,10 +193,9 @@ export class PttAccount {
   /** The open connection, or a new one. */
   private async connected(): Promise<Session> {
     clearTimeout(this.idle);
-    if (this.session?.open && this.now() - this.lastUsed > DOUBTFUL_MS && !(await this.session.answers(5_000))) this.drop();
-    if (this.session?.open) return this.session;
-    const locked = this.session && lockedOut(this.session);
-    if (locked) await this.leaveAlone(locked);
+    const doubtful = this.now() - this.lastUsed > DOUBTFUL_MS && !(await this.session?.answers(5_000));
+    if (this.session?.open && !doubtful) return this.session;
+    await this.ended();
     this.drop();
     const stored = await this.open<StoredLogin>("login");
     if (!stored) throw new NotNow({ code: "no_login", message: "No PTT account is set up on this server yet." });
@@ -205,7 +208,8 @@ export class PttAccount {
     // Counted before, so that tries that end in an error count as well
     const room = await this.vault.rateLimits([SIGN_INS.hour, SIGN_INS.day]);
     if (!room.ok) throw new NotNow({ code: "limited", message: `This server signs in to PTT at most ${room.full!.limit} times ${room.full === SIGN_INS.hour ? "an hour" : "a day"}, because PTT locks accounts that do it too often.`, waitMs: room.retryAfterMs });
-    const session = new Session(this.connect, { pace: this.pace });
+    // A lock is written down at once: this server may be gone before the next use
+    const session = new Session(this.connect, { pace: this.pace, ended: () => void this.alone(() => this.ended()).catch(() => undefined) });
     try {
       await session.start();
       const endOtherSessions = o.endOtherSessions ?? false;
@@ -244,9 +248,9 @@ export class PttAccount {
   }
 
   private async signInAndSave(login: { id: string; password: string }, endOtherSessions: boolean): Promise<Saved> {
+    await this.leave();
     const hold = await this.hold();
     if (hold && LOCKS.has(hold.code)) return { ok: false, code: hold.code, message: HOLD_MESSAGES[hold.code]!, ...(hold.until && { waitMs: hold.until - this.now() }) };
-    await this.leave();
     const before = await this.storage.get<Hold>("hold");
     const keep = async () => this.storage.put("login", await this.sealer.seal("login", { ...login, savedAt: this.now() } satisfies StoredLogin));
     try {
@@ -331,16 +335,15 @@ export class PttAccount {
   private rest(): void {
     clearTimeout(this.idle);
     if (!this.session?.open) return;
-    this.idle = setTimeout(() => void this.alone(() => (this.now() - this.lastUsed >= this.idleMs ? this.leave() : Promise.resolve())), this.idleMs);
+    this.idle = setTimeout(() => void this.alone(() => (this.now() - this.lastUsed >= this.idleMs ? this.leave() : Promise.resolve())).catch(() => undefined), this.idleMs);
     // On a computer, it doesn't keep the program from ending
     (this.idle as { unref?: () => void }).unref?.();
   }
 
   private async leave(): Promise<void> {
     clearTimeout(this.idle);
-    const { session } = this;
-    this.session = null;
-    if (session?.open) await logout(session);
+    if (this.session?.open) await logout(this.session);
+    await this.ended();
   }
 
   private drop(): void {

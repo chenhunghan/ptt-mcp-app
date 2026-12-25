@@ -19,6 +19,8 @@ const page = (name: string, nth: number): Turn => readRecording(name).turns.filt
 const words = (text: string): Turn => ({ screen: Buffer.from(`\x1b[H\x1b[2J${text}`).toString("base64") });
 const latin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
 
+type End = (last?: string) => void;
+
 export class Imitation {
   passwords: Record<string, string> = { reader: "test1234", stranger: "test1234", friend: "test5678" };
   /** What it takes in the second step of the sign-in; without it, there's no second step. */
@@ -42,16 +44,16 @@ export class Imitation {
   /** Answers to the question about the other sessions */
   answers: string[] = [];
   goodbyes = 0;
-  private live = new Set<() => void>();
-  private dead = new Set<() => void>();
+  private live = new Set<End>();
+  private dead = new Set<End>();
 
   get open(): number {
     return this.live.size;
   }
 
-  /** Every connection breaks off. */
-  drop(): void {
-    for (const end of this.live) end();
+  /** Every connection breaks off, with this as its last page. */
+  drop(last?: string): void {
+    for (const end of this.live) end(last);
   }
 
   /** The connections there are now stay open, and get no answer any more. A new one does. */
@@ -70,18 +72,22 @@ class Line {
   readonly transport: Transport;
   private readonly ptt: Imitation;
   private readonly events: TransportEvents;
-  private readonly live: Set<() => void>;
-  private readonly dead: Set<() => void>;
+  private readonly live: Set<End>;
+  private readonly dead: Set<End>;
   private stage: "id" | "password" | "code" | "others" | "menu" = "id";
   private playing: Transport | undefined;
   private typed = "";
   private leaving = false;
   private id = "";
-  private readonly end = () => {
-    if (this.live.delete(this.end)) setImmediate(() => this.events.closed());
+  private readonly end: End = (last) => {
+    if (!this.live.delete(this.end)) return;
+    setImmediate(() => {
+      if (last !== undefined) this.events.message(encode(`\x1b[H\x1b[2J${last}`));
+      this.events.closed();
+    });
   };
 
-  constructor(ptt: Imitation, events: TransportEvents, live: Set<() => void>, dead: Set<() => void>) {
+  constructor(ptt: Imitation, events: TransportEvents, live: Set<End>, dead: Set<End>) {
     this.ptt = ptt;
     this.events = events;
     this.live = live;
@@ -143,7 +149,7 @@ class Line {
 
   private refuse(turn: Turn): void {
     this.show(turn);
-    setImmediate(this.end);
+    setImmediate(() => this.end());
   }
 
   private letIn(): void {

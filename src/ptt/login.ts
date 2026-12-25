@@ -43,6 +43,8 @@ export async function showsWelcome(connect: Connect): Promise<boolean> {
 const LOCKED = /\[PTT (?:DDoS\/BOT|Anti-Bot)|因[^\n]*暫停登入|暫時禁止登入/;
 /** Text that PTT shows page by page, which may only talk about a lock */
 const READING = /瀏覽 第 \d+\/\d+ 頁|目前顯示: 第/;
+/** Posts and mails in a list, whose titles may do that too: a number, and a date after the marks */
+const LISTED = /^[>●]?\s*(\d+|★)\s.{0,7}\d?\d\/\d\d\s.*$/gm;
 
 /** Pages that end a sign-in. The order matters: a page can hold more than one of these. */
 const REFUSALS: [RegExp, () => PttError][] = [
@@ -88,11 +90,11 @@ const AFTER_PASSWORD = {
 export async function login(session: Session, options: LoginOptions): Promise<LoginResult> {
   const id = options.id.trim();
   const asked = await session.step("", { refused: AFTER_PASSWORD.refused, id: WELCOME }, { plain: true });
-  if (asked === "refused") throw refusal(session);
+  if (asked === "refused") throw refusal(session.text);
   // The comma asks for UTF-8
   const name = session.screen.encoding === "utf-8" ? `${id},` : id;
   const next = await session.step(press`${name}${KEY.enter}`, { refused: AFTER_PASSWORD.refused, password: /請輸入您?的?密碼/ }, { plain: true });
-  if (next === "refused") throw refusal(session);
+  if (next === "refused") throw refusal(session.text);
   return enter(session, press`${options.password}${KEY.enter}`, options.endOtherSessions ?? false);
 }
 
@@ -128,7 +130,7 @@ async function enter(session: Session, secret: Keys, endOtherSessions: boolean, 
         session.signedIn();
         return result;
       case "refused":
-        throw refusal(session);
+        throw refusal(session.text);
       case "tooOften":
         throw new PttError("too_many_logins", "PTT says this account signs in too often", HOUR / 4);
       case "twoFactor":
@@ -175,8 +177,7 @@ async function enter(session: Session, secret: Keys, endOtherSessions: boolean, 
   throw new PttError("unexpected_screen", "PTT showed more pages after the sign-in than expected");
 }
 
-function refusal(session: Session): PttError {
-  const text = session.text;
+function refusal(text: string): PttError {
   const [, error] = REFUSALS.find(([match]) => match.test(text))!;
   const refused = error();
   const hours = /(?:暫停登入|約|最多)\s*(\d+)\s*小時/.exec(text);
@@ -186,7 +187,9 @@ function refusal(session: Session): PttError {
 
 /** Whether PTT ended a session that was in use with a lock: it also watches how fast pages are turned. */
 export function lockedOut(session: Session): PttError | undefined {
-  return !session.open && LOCKED.test(session.text) && !READING.test(session.text) ? refusal(session) : undefined;
+  // A lock can be written over a list, so only its rows are left out
+  const text = session.text.replace(LISTED, "");
+  return !session.open && LOCKED.test(text) && !READING.test(text) ? refusal(text) : undefined;
 }
 
 /** Leaves politely, so that PTT doesn't keep the session around. */
