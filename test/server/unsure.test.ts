@@ -50,6 +50,28 @@ describe("a write that PTT hangs up on", { timeout: 60_000 }, () => {
   });
 });
 
+describe("a write whose answer gets lost in this server", () => {
+  /** An update replaces the Durable Object while it works: the call breaks, whatever PTT did */
+  const broken = () => assistant({ run: () => Promise.reject(new Error("Durable Object reset because its code was updated.")), status: async () => null });
+
+  it.each(Object.keys(WRITES))("is told as unknown, with how to find out (%s)", async (tool) => {
+    const { error, text } = await (await broken()).call(tool, WRITES[tool]);
+    expect(error).toBe(true);
+    expect(text).toMatch(/may or may not have worked\. .*before trying again/);
+  });
+
+  it("can be asked again when it only reads", async () => {
+    expect(await (await broken()).call("ptt_read", { post: LINK })).toEqual({ error: true, text: "Something went wrong in this server. Try again in a moment." });
+  });
+
+  it.each(Object.keys(WRITES))("is told as unknown when this server itself fails at it (%s)", async (tool) => {
+    const { account, call } = await on();
+    const failing = () => Promise.reject(new TypeError("a bug"));
+    Object.assign(account, { tasks: new Proxy({}, { get: () => failing }) });
+    expect((await call(tool)).text).toMatch(/may or may not have worked\. .*before trying again/);
+  });
+});
+
 describe("a post or a mail that PTT doesn't take", () => {
   const NEW = ["ptt_post", "ptt_reply", "ptt_send_mail"];
 

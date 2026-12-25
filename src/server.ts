@@ -5,7 +5,7 @@ import type { Answer, Refused, Status } from "./account.ts";
 import { boardSettings, commentLines, minutes, postLine } from "./format.ts";
 import { parseFixedRef, parsePostRef, searchQuery } from "./post-ref.ts";
 import type { Search } from "./ptt/index.ts";
-import type { TaskAnswers, TaskInputs, TaskName } from "./tasks.ts";
+import { type TaskAnswers, type TaskInputs, type TaskName, WRITES } from "./tasks.ts";
 import { guarded, ok, quoted, ToolError } from "./tool-result.ts";
 
 /** What the tools need from the Durable Object. */
@@ -73,7 +73,11 @@ export function createServer({ origin, version, account }: ServerOptions): McpSe
 
   /** `check`: how to find out whether a write worked when nobody knows. */
   const on = async <Name extends TaskName>(name: Name, input: TaskInputs[Name], check?: string): Promise<TaskAnswers[Name]> => {
-    const answer = await account.run(name, input);
+    const answer = await account.run(name, input).catch((err: unknown): Refused => {
+      // The Durable Object can be replaced, by an update for example, after PTT took it
+      if (WRITES.has(name)) return { ok: false, code: "result_unknown", message: "This server was interrupted, so it may or may not have worked." };
+      throw err;
+    });
     if (!answer.ok) throw new ToolError(why(answer, check));
     return answer.data;
   };

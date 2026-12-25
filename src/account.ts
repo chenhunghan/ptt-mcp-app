@@ -176,6 +176,7 @@ export class PttAccount {
     if (err instanceof NotNow) return err.refused;
     if (!(err instanceof PttError)) {
       this.drop();
+      if (write) return { ok: false, code: "result_unknown", message: "Something went wrong in this server, so it may or may not have worked." };
       return { ok: false, code: "failed", message: "Something went wrong in this server." };
     }
     // Where the screen isn't known, nothing more may be typed into it
