@@ -17,7 +17,11 @@ function searchFrom(query: string): Search | undefined {
   const score = values.get("score");
   if (title) by.title = title;
   if (author) by.author = author;
-  if (score !== null && /^-?\d+$/.test(score)) by.score = Number(score);
+  if (score !== null) {
+    // Left out, the number would belong to another list, and lead to another post
+    if (!/^-?\d{1,3}$/.test(score)) throw new ToolError(`"score=${score}" isn't a score. Use the post as ptt_posts gives it.`);
+    by.score = Number(score);
+  }
   if (values.has("marked")) by.marked = true;
   return Object.keys(by).length ? by : undefined;
 }
@@ -29,7 +33,7 @@ export function parsePostRef(text: string): PostRef {
   // "#1hAxTi1C (Python)", as PTT itself writes it, or "Python#1hAxTi1C"
   const coded = /^#(?<aid>[\w-]{8})\s*\((?<board>[\w.-]+)\)$/.exec(ref) ?? /^(?<board>[\w.-]+)\/?#(?<aid>[\w-]{8})$/.exec(ref);
   if (coded) return { board: coded.groups!["board"]!, aid: coded.groups!["aid"]! };
-  const [, name, number, query] = /^([\w.-]+)\/(\d+)(\?.*)?$/.exec(ref) ?? [];
+  const [, name, number, query] = /^([\w.-]+)\/(\d{1,15})(\?.*)?$/.exec(ref) ?? [];
   if (name && number) return { board: name, index: Number(number), search: query ? searchFrom(query) : undefined };
   const [, where, code] = /^([\w.-]+)\/([\w-]{8})$/.exec(ref) ?? [];
   if (where && code && isAid(code)) return { board: where, aid: code };

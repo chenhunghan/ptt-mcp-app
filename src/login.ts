@@ -98,7 +98,7 @@ export async function handleStep(env: Env, t: Text, data: FormData): Promise<Sav
       const password = String(data.get("password") ?? "");
       if (!/^[A-Za-z][A-Za-z0-9]{1,11}$/.test(id)) return bad("id", t.login.badId);
       // A control character would be a key press on PTT
-      if (!password || /[\0-\x1f\x7f]/.test(password)) return bad("password", t.login.noPassword);
+      if (!password || /[\0-\x1f\x7f-\x9f]/.test(password)) return bad("password", t.login.noPassword);
       return vault.saveLogin({ id, password });
     }
     case "code": {

@@ -1,10 +1,11 @@
 import { PttError } from "./errors.ts";
 import { ANY_KEY, refused } from "./notice.ts";
 import type { Screen } from "./screen.ts";
-import { KEY, type Match, type Session } from "./session.ts";
+import { KEY, type Match, type Session, press } from "./session.ts";
+import { checkWords } from "./text.ts";
 
 /** The keys that lead to the main menu from anywhere but the editor. ^C leaves a question without answering it. */
-export const MAIN = "\x03".repeat(3) + KEY.space + KEY.left.repeat(5);
+export const MAIN = press`\x03\x03\x03${KEY.space}${KEY.left.repeat(5)}`;
 
 /** A list of posts: a board, or the results of a search in one. */
 export const POST_LIST: Match = /(文章列表|系列文章)[^\n]*離開[^\n]*$/;
@@ -26,7 +27,7 @@ export async function openBoard(session: Session, name: string): Promise<string>
   const board = checkBoardName(name);
   // Boards can greet with pages of their own, also animated ones
   const expected = { list: POST_LIST, greeting: /按任意鍵|任意鍵繼續|動畫播放中|目前顯示: 第|\n ◆ [^\n]*$/, menu: /【主功能表】|【\s*選擇看板\s*】/ } satisfies Record<string, Match>;
-  let found = await session.step(`${MAIN}qs${board}${KEY.enter}`, expected);
+  let found = await session.step(press`${MAIN}qs${board}${KEY.enter}`, expected);
   for (let pages = 0; found === "greeting" && pages < 5; pages++) found = await session.step(KEY.left, expected);
   const opened = found === "list" ? boardOf(session.screen) : undefined;
   // PTT leaves out letters that lead to no board, so a wrong name can open another one
@@ -50,14 +51,14 @@ export type Search = {
 /** Narrows the open list down, one condition after the other. False when nothing is left. */
 export async function search(session: Session, by: Search): Promise<boolean> {
   const conditions = [
-    by.title ? ["/", by.title] : undefined,
-    by.author ? ["a", by.author] : undefined,
-    by.score === undefined ? undefined : ["Z", String(by.score)],
+    by.title ? ["/", checkWords(by.title, "The title to search for")] : undefined,
+    by.author ? ["a", checkWords(by.author, "The author to search for")] : undefined,
+    by.score === undefined ? undefined : ["Z", by.score],
     by.marked ? ["G", "m"] : undefined,
   ].filter((condition) => condition !== undefined);
-  for (const [key, value] of conditions as [string, string][]) {
+  for (const [key, value] of conditions as [string, string | number][]) {
     await session.step(key, { asked: /(搜尋|增加條件)[^\n]*[:：]\s*$/ });
-    const found = await session.step(`${KEY.clearField}${value}${KEY.enter}`, { nothing: /找不到符合條件|沒有文章/, notice: ANY_KEY, list: SEARCH_RESULT, same: POST_LIST });
+    const found = await session.step(press`${KEY.clearField}${value}${KEY.enter}`, { nothing: /找不到符合條件|沒有文章/, notice: ANY_KEY, list: SEARCH_RESULT, same: POST_LIST });
     if (found === "nothing" || found === "same") return false;
     if (found === "notice") throw refused(session, "PTT couldn't search");
   }
@@ -102,14 +103,14 @@ async function collectBoards(session: Session, limit: number): Promise<Row[]> {
     const known = boards.size;
     for (const board of page) boards.set(board.index, board);
     if (boards.size === known || boards.size >= limit || page.length < session.screen.rows - 5) break;
-    await session.step("\x06", { list: BOARD_LIST });
+    await session.step(press`\x06`, { list: BOARD_LIST });
   }
   return [...boards.values()].slice(0, limit);
 }
 
 /** The list of the person's favourite boards, or of every board. */
 async function openBoardList(session: Session, all: boolean): Promise<void> {
-  await session.step(`${MAIN}F${KEY.enter}0`, { list: BOARD_LIST });
+  await session.step(press`${MAIN}F${KEY.enter}0`, { list: BOARD_LIST });
   if (session.screen.toString().includes(ALL_BOARDS) !== all) await session.step("y0", { list: BOARD_LIST });
 }
 
@@ -125,7 +126,7 @@ export async function favouriteBoards(session: Session, limit = 300): Promise<(B
     if (path.length >= 5) return;
     for (const { index, title } of rows.filter((row) => row.name === FOLDER)) {
       if (boards.length >= limit) return;
-      await session.step(`${index}${KEY.enter}${KEY.right}`, { list: BOARD_LIST });
+      await session.step(press`${index}${KEY.enter}${KEY.right}`, { list: BOARD_LIST });
       await walk([...path, title]);
       await session.step(KEY.left, { list: BOARD_LIST });
     }
@@ -137,7 +138,7 @@ export async function favouriteBoards(session: Session, limit = 300): Promise<(B
 /** Names of boards that start with these letters. PTT's list search doesn't look at names. */
 export async function boardNames(session: Session, start: string): Promise<string[]> {
   if (!/^[A-Za-z][\w.-]{0,11}$/.test(start)) return [];
-  await session.step(`${MAIN}qs${start}${KEY.space}`, { asked: /請輸入看板名稱/ });
+  await session.step(press`${MAIN}qs${start}${KEY.space}`, { asked: /請輸入看板名稱/ });
   const lines = session.screen.lines();
   // When nothing starts like that, PTT drops letters until something does
   if (!lines[2]?.includes("相關資訊一覽表")) return [];
@@ -146,9 +147,10 @@ export async function boardNames(session: Session, start: string): Promise<strin
 
 /** Boards with these words in their category or description. */
 export async function searchBoards(session: Session, words: string, limit = 50): Promise<BoardEntry[]> {
+  const search = checkWords(words, "The search");
   await openBoardList(session, true);
   await session.step("/", { asked: /關鍵字[:：]/ });
-  const found = await session.step(`${KEY.clearField}${words}${KEY.enter}`, { nothing: ANY_KEY, list: BOARD_LIST });
+  const found = await session.step(press`${KEY.clearField}${search}${KEY.enter}`, { nothing: ANY_KEY, list: BOARD_LIST });
   if (found === "nothing") return [];
   return (await collectBoards(session, limit)).map(entry);
 }
@@ -178,7 +180,7 @@ export async function boardInfo(session: Session): Promise<BoardInfo> {
       if (row[1] && row[2] && row[2] !== "[唯讀檢視]") settings[row[1]] = row[2];
     }
     if (Object.keys(settings).length === before) break;
-    await session.step("\x1b[6~", { info: BOARD_INFO });
+    await session.step(press`\x1b[6~`, { info: BOARD_INFO });
   }
   await session.step(KEY.left, { list: POST_LIST });
   return { name, moderators: moderators.trim().replace(/^\(無\)$/, ""), settings };

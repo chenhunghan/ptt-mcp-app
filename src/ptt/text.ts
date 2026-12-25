@@ -1,6 +1,21 @@
 import { notOnPtt, width } from "./big5uao.ts";
 import { PttError } from "./errors.ts";
 
+/** Characters that are keys on PTT, such as Enter, or the start of one. No other character becomes one, also not in Big5. */
+const KEYS = /[\0-\x1f\x7f-\x9f]/;
+
+/**
+ * The last look at a text, right before it's typed. It says nothing about the
+ * text, which can be a password; the checks below say more, and come first.
+ */
+export function noKeys(text: string | number): string {
+  // A number that's too long would be written with letters
+  if (typeof text === "number" ? !Number.isSafeInteger(text) : KEYS.test(text)) {
+    throw new PttError("invalid_text", "This has control characters or a much too long number in it, which would press keys on PTT. It wasn't typed.");
+  }
+  return String(text);
+}
+
 /**
  * Text that's typed on PTT for the person. A control character would be a key
  * press there, and PTT leaves out what it can't show without saying so: both
@@ -24,6 +39,12 @@ export function checkLine(text: string, what: string, maxWidth?: number): string
   if (!line) throw new PttError("invalid_text", `${what} is empty`);
   if (line.includes("\n")) throw new PttError("invalid_text", `${what} has to be a single line`);
   return line;
+}
+
+/** Words to search for. Nobody types a tab or a new line there, so they aren't put right as in a text to post. */
+export function checkWords(words: string, what: string): string {
+  if (KEYS.test(words)) throw new PttError("invalid_text", `${what} has control characters in it, such as a new line, and PTT would take them as keys. Nothing was searched. Use plain words.`);
+  return checkLine(words, what);
 }
 
 export function checkUserId(id: string): string {

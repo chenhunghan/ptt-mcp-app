@@ -10,7 +10,7 @@ Fixes ship as a release. Servers with automatic updates pick it up within a day,
 
 ## In scope
 
-The Worker (`src/`), the library (`src/ptt/`), the command for your own computer (`src/local/`), the update workflow, and the Deploy to Cloudflare setup. Also text on PTT that gets out of the marks an answer puts around it.
+The Worker (`src/`), the library (`src/ptt/`), the command for your own computer (`src/local/`), the update workflow, and the Deploy to Cloudflare setup. Also text on PTT that gets out of the marks an answer puts around it, and words given to a tool that press a key on PTT.
 
 PTT takes nothing but the password, so the server keeps it in a form it can read again: encrypted with `TOKEN_ENCRYPTION_KEY`, or with a key it made itself and keeps beside it. Without a key of your own, whoever can read all of the server's storage can read the password.
 

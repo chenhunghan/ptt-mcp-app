@@ -31,6 +31,7 @@ The same Durable Object class, tools and pages as on Cloudflare; `src/local/` on
 - **PTT locks accounts that sign in too often**, for days, and trying during a lock makes it longer. One connection per account, one thing at a time. A sign-in is counted before it's made (6 an hour, 20 a day) and never made again by itself. A lock, a wrong password and "too many connections" are kept, also over a restart; a lock also when the login is removed. Nobody tries again until the time is over or the person says so on the settings page.
 - **PTT also watches how fast pages are turned** (reported by makers of PTT apps; no numbers known). Keep `PACE` in `session.ts`, and keep the number of pages for one tool small. After PTT hangs up in the middle of something there's a pause before the next sign-in.
 - **The person's other sessions stay**: "delete other logins?" gets *n* unless they press the button for it.
+- **No text is ever a key.** An Enter in somebody's words would end the field, and the rest would be commands, also for a tool that only reads. `Session.step` refuses a string with a control character; what is a key stands in `press` (`session.ts`), written out by the code. That's the last look: `src/ptt/text.ts` has checks for each kind of text, with a message that says what's wrong. `test/server/keys.test.ts` has a line for every text a tool takes.
 - **A write is sent once.** Use `sendOnce`. When its result isn't seen, the answer is `result_unknown` and says how to check. Nothing repeats it, at any level.
 - What changes something names its post by link or code, never by a number: numbers move.
 - What others wrote stands between marks they can't guess (`quoted`). Never put it outside them, except titles and names in an answer about what was just done.
@@ -48,7 +49,7 @@ The same Durable Object class, tools and pages as on Cloudflare; `src/local/` on
 ## Tests
 
 - `test/ptt/`: the library, against recordings of PTT's own software (`test/recordings/`), and PyPtt's recordings of the real site (`test/fixtures/pyptt/`). A recording answers only the exact keys it was made with.
-- `test/server/`, `test/local/`: the account, tools, pages, Worker bundle (in Miniflare) and command, against `test/support/imitation.ts`. It shows the recordings' pages, chosen by what's typed. PTT's words for locks come from reports, not from a recording.
+- `test/server/`, `test/local/`: the account, tools, pages, Worker bundle (in Miniflare) and command, against `test/support/imitation.ts`. It shows the recordings' pages, chosen by what's typed. PTT's words for locks come from reports, not from a recording. `test/support/small-bbs.ts` takes any keys one at a time, to see what they'd do; it follows PTT's source and is no proof of what PTT does.
 - `test/browser/`: the pressed button in Chromium. `npm run test:browser`, not part of `npm test`; the first time after `npx playwright install chromium`.
 - `test/deploy/`: the update workflow, the merge of `wrangler.jsonc`, the release files.
 - Wait for a result, never for a fixed time.
