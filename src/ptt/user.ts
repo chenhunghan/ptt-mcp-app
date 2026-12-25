@@ -1,7 +1,7 @@
 import { MAIN } from "./board.ts";
 import { PttError } from "./errors.ts";
 import { ANY_KEY } from "./notice.ts";
-import { KEY, type Session } from "./session.ts";
+import { KEY, type Session, press } from "./session.ts";
 import { checkUserId } from "./text.ts";
 
 export type User = {
@@ -15,8 +15,8 @@ export type User = {
 
 export async function getUser(session: Session, id: string): Promise<User> {
   const user = checkUserId(id);
-  await session.step(`${MAIN}T${KEY.enter}Q${KEY.enter}`, { who: /請輸入使用者代號/ });
-  const found = await session.step(user + KEY.enter, { user: /《ＩＤ暱稱》/, nobody: /聊天說話[^\n]*$|沒有這個|查無/, notice: ANY_KEY });
+  await session.step(press`${MAIN}T${KEY.enter}Q${KEY.enter}`, { who: /請輸入使用者代號/ });
+  const found = await session.step(press`${user}${KEY.enter}`, { user: /《ＩＤ暱稱》/, nobody: /聊天說話[^\n]*$|沒有這個|查無/, notice: ANY_KEY });
   if (found !== "user") throw new PttError("no_such_user", `There's no user ${user} on PTT`);
   const lines = session.screen.lines().slice(1, -1);
   const card = lines.findIndex((line) => line.startsWith("《個人名片》"));

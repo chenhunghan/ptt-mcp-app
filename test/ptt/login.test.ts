@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { login, logout, submitTwoFactor } from "../../src/ptt/login.ts";
-import { KEY, Session } from "../../src/ptt/session.ts";
+import { KEY, Session, press } from "../../src/ptt/session.ts";
 import { type Ptt, RECORDING, ptt, scripted } from "../support/ptt.ts";
 import { before, open, signedIn } from "../support/session.ts";
 
@@ -63,9 +63,9 @@ describe("signing in", () => {
     await before(async (another) => {
       const session = await another();
       await login(session, { id: "moderator", password: "test1234" });
-      await session.step(`sTest\r`, { list: /文章列表/ });
+      await session.step(press`sTest\r`, { list: /文章列表/ });
       await session.step(KEY.ctrlP, { title: /種類/ });
-      await session.step("1\r未完成的文章\r", { editor: /編輯文章/ });
+      await session.step(press`1\r未完成的文章\r`, { editor: /編輯文章/ });
       await session.step("寫到一半", { typed: "寫到一半" });
       session.close();
       await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -82,11 +82,11 @@ describe("two-step sign-in", () => {
     await before(async (another) => {
       const session = await another();
       await login(session, stranger);
-      await session.step("U\r2\r", { asked: /開始設定兩步驟驗證/ });
-      await session.step("y\r", { mode: /請選擇模式/ });
-      await session.step("1\r", { code: /以啟用:/ }, { plain: true });
+      await session.step(press`U\r2\r`, { asked: /開始設定兩步驟驗證/ });
+      await session.step(press`y\r`, { mode: /請選擇模式/ });
+      await session.step(press`1\r`, { code: /以啟用:/ }, { plain: true });
       secret = /secret=([A-Z2-7]+)/.exec(session.text)![1]!;
-      await session.step(`${totp(secret)}\r`, { done: /正式啟用/ }, { plain: true });
+      await session.step(press`${totp(secret)}\r`, { done: /正式啟用/ }, { plain: true });
       session.close();
     });
     const from = ptt("login/two-factor");

@@ -33,7 +33,7 @@ export function parsePostRef(text: string): PostRef {
   // "#1hAxTi1C (Python)", as PTT itself writes it, or "Python#1hAxTi1C"
   const coded = /^#(?<aid>[\w-]{8})\s*\((?<board>[\w.-]+)\)$/.exec(ref) ?? /^(?<board>[\w.-]+)\/?#(?<aid>[\w-]{8})$/.exec(ref);
   if (coded) return { board: coded.groups!["board"]!, aid: coded.groups!["aid"]! };
-  const [, name, number, query] = /^([\w.-]+)\/(\d+)(\?.*)?$/.exec(ref) ?? [];
+  const [, name, number, query] = /^([\w.-]+)\/(\d{1,15})(\?.*)?$/.exec(ref) ?? [];
   if (name && number) return { board: name, index: Number(number), search: query ? searchFrom(query) : undefined };
   const [, where, code] = /^([\w.-]+)\/([\w-]{8})$/.exec(ref) ?? [];
   if (where && code && isAid(code)) return { board: where, aid: code };

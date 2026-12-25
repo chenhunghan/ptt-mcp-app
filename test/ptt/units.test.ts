@@ -3,6 +3,7 @@ import { aidFromFile, fileFromAid, fromUrl, isAid, timeOfAid, urlOf } from "../.
 import { decode, encode, notOnPtt, width } from "../../src/ptt/big5uao.ts";
 import { Screen } from "../../src/ptt/screen.ts";
 import { TelnetFilter, windowSize } from "../../src/ptt/telnet.ts";
+import { KEY, Session, press } from "../../src/ptt/session.ts";
 import { checkText } from "../../src/ptt/text.ts";
 
 describe("Big5-UAO", () => {
@@ -19,8 +20,38 @@ describe("Big5-UAO", () => {
   it("counts columns as PTT does", () => expect(width("中文 ab")).toBe(7));
 });
 
+/** Every character that's a key on PTT, or was one on some terminal */
+const KEYS = [...Array(0x20).keys(), ...Array.from({ length: 0x21 }, (_, i) => 0x7f + i)].map((code) => String.fromCharCode(code));
+
 describe("text to type", () => {
-  it("never holds a key", () => {
+  it("is never a key, also when nobody looked at it before", async () => {
+    let typed = "";
+    const session = new Session(async () => ({ send: (bytes) => void (typed += Buffer.from(bytes).toString("latin1")), close() {} }), { timeout: 10, pace: 0 });
+    await session.start();
+    typed = "";
+    for (const key of KEYS) {
+      for (const text of [key, `x${key}y`, `x${key}`]) {
+        expect(() => press`/${text}${KEY.enter}`, JSON.stringify(text)).toThrow(/would press keys/);
+        await expect(session.step(text, { any: () => true }), JSON.stringify(text)).rejects.toThrow(/would press keys/);
+      }
+    }
+    // Put together without `press`, it's text again
+    await expect(session.step(`/晚餐${KEY.enter}`, { any: () => true })).rejects.toThrow(/would press keys/);
+    for (const number of [1e25, Infinity, NaN, 1.5]) expect(() => press`${number}`).toThrow(/too long number/);
+    expect(typed).toBe("");
+    expect(String(press`/${"晚餐 [1] (a/b)?"}${KEY.enter}${-20}`)).toBe("/晚餐 [1] (a/b)?\r-20");
+  });
+
+  it("holds no key after it became Big5 either", () => {
+    const keys: string[] = [];
+    // The halves of a character are bytes of their own; 0xff would be a command of telnet
+    for (let code = 0xa0; code <= 0x10ffff; code++) {
+      if (encode(String.fromCodePoint(code)).some((byte) => byte < 0x20 || byte === 0x7f || byte === 0xff)) keys.push(code.toString(16));
+    }
+    expect(keys).toEqual([]);
+  });
+
+  it("is refused when it holds a key", () => {
     for (const text of ["\x1b[A", "a\x03b", "\x18", "a\x7f", "\x9bA"]) expect(() => checkText(text, "The text")).toThrow(/control characters/);
     expect(checkText("一\r\n二\ta", "The text")).toBe("一\n二    a");
   });

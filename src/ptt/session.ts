@@ -2,21 +2,52 @@ import { encode } from "./big5uao.ts";
 import { ConnectionLost, PttError } from "./errors.ts";
 import { type Encoding, Screen } from "./screen.ts";
 import { TelnetFilter, windowSize } from "./telnet.ts";
+import { noKeys } from "./text.ts";
 import type { Connect, Transport } from "./transport.ts";
 
+/**
+ * Keys to press on PTT. A terminal can't tell them from text: an Enter in
+ * somebody's words ends the field they're typed in, and the rest of the words
+ * are commands then. So only what the code itself writes in `press` is a key.
+ */
+export class Keys {
+  readonly #typed: string;
+
+  private constructor(typed: string) {
+    this.#typed = typed;
+  }
+
+  static press(written: TemplateStringsArray, ...between: (Keys | string | number)[]): Keys {
+    return new Keys(written.map((part, i) => (i ? typedText(between[i - 1]!) : "") + part).join(""));
+  }
+
+  repeat(times: number): Keys {
+    return new Keys(this.#typed.repeat(times));
+  }
+
+  toString(): string {
+    return this.#typed;
+  }
+}
+
+const typedText = (part: Keys | string | number) => (part instanceof Keys ? String(part) : noKeys(part));
+
+/** press`/${words}${KEY.enter}`: whatever text stands between is turned away when it holds a key. */
+export const press = Keys.press;
+
 export const KEY = {
-  enter: "\r",
-  space: " ",
-  up: "\x1bOA",
-  down: "\x1bOB",
-  right: "\x1bOC",
-  left: "\x1bOD",
+  enter: press`\r`,
+  space: press` `,
+  up: press`\x1bOA`,
+  down: press`\x1bOB`,
+  right: press`\x1bOC`,
+  left: press`\x1bOD`,
   /** Empties the field that is being typed in, and does nothing elsewhere. */
-  clearField: "\x19",
-  ctrlP: "\x10",
-  ctrlX: "\x18",
-  ctrlZ: "\x1a",
-  redraw: "\x0c",
+  clearField: press`\x19`,
+  ctrlP: press`\x10`,
+  ctrlX: press`\x18`,
+  ctrlZ: press`\x1a`,
+  redraw: press`\x0c`,
 } as const;
 
 /** What to look for on the screen. */
@@ -114,11 +145,11 @@ export class Session {
 
   /**
    * Sends keys and waits until one of the expected screens is there. Says which,
-   * the first in the list when several match.
+   * the first in the list when several match. A string is text, also here.
    */
-  async step<Name extends string>(keys: string, expected: Record<Name, Match>, options: StepOptions = {}): Promise<Name> {
+  async step<Name extends string>(keys: Keys | string, expected: Record<Name, Match>, options: StepOptions = {}): Promise<Name> {
     const { transport, screen } = this;
-    const typed = options.plain ? keys : keys + KEY.redraw;
+    const typed = String(press`${keys}${options.plain ? "" : KEY.redraw}`);
     if (typed) await this.pause();
     if (!transport || this.lost) throw new ConnectionLost();
     const { clears, redraws } = screen;
@@ -151,7 +182,7 @@ export class Session {
       }
       // PTT forgets keys pressed while it was busy. This one only draws again.
       if (!options.plain && now - heard >= ASK_AGAIN && now - asked >= ASK_AGAIN) {
-        transport.send(this.bytes(KEY.redraw));
+        transport.send(this.bytes(String(KEY.redraw)));
         asked = now;
       }
       const rest = this.settle - (now - heard);

@@ -1,5 +1,5 @@
 import { ConnectionLost, PttError, type PttErrorCode } from "./errors.ts";
-import { type Match, type Session } from "./session.ts";
+import type { Keys, Match, Session } from "./session.ts";
 
 /** PTT waits for any key. A long notice has no room to say so. */
 export const ANY_KEY: Match = /按任意鍵|任意鍵繼續|按空白鍵|\n ◆ [^\n]*$/;
@@ -26,7 +26,7 @@ export function refused(session: Session, fallback: string, code: PttErrorCode =
 export async function sendOnce<Name extends string>(
   session: Session,
   what: string,
-  keys: string,
+  keys: Keys,
   expected: Record<Name, Match>,
   plain = false,
 ): Promise<Name> {

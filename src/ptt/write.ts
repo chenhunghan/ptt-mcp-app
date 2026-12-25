@@ -4,7 +4,7 @@ import { POST_LIST, openBoard } from "./board.ts";
 import { PttError } from "./errors.ts";
 import { type PostEntry, codeOfPost, goToPost, newestPosts } from "./list.ts";
 import { ANY_KEY, refused, sendOnce } from "./notice.ts";
-import { KEY, type Match, type Session } from "./session.ts";
+import { KEY, type Match, type Session, press } from "./session.ts";
 import { checkLine, checkText } from "./text.ts";
 
 export const EDITOR: Match = /編輯文章[^\n]*存檔/;
@@ -32,15 +32,16 @@ export class TemplateNotFilled extends PttError {
 /** Types a text into PTT's editor and stops right before saving. */
 export async function typeText(session: Session, text: string): Promise<void> {
   // With automatic indenting on, every line would start further to the right
-  if (/[│║][aA]I[pP]/.test(session.text)) await session.step("\x1bI", { editor: EDITOR });
-  await session.step(text.replaceAll("\n", KEY.enter), { editor: EDITOR });
+  if (/[│║][aA]I[pP]/.test(session.text)) await session.step(press`\x1bI`, { editor: EDITOR });
+  const lines = text.split("\n").map((line) => press`${line}`);
+  await session.step(lines.reduce((above, line) => press`${above}${KEY.enter}${line}`), { editor: EDITOR });
   await session.step(KEY.ctrlX, { save: SAVE });
 }
 
 /** Leaves the editor without saving anything. */
 async function abandon(session: Session): Promise<void> {
   await session.step(KEY.ctrlX, { save: SAVE });
-  const left = await session.step(`a${KEY.enter}`, { key: ANY_KEY, list: POST_LIST });
+  const left = await session.step(press`a${KEY.enter}`, { key: ANY_KEY, list: POST_LIST });
   if (left === "key") await session.step(KEY.space, { list: POST_LIST });
 }
 
@@ -67,7 +68,7 @@ export async function postKinds(session: Session): Promise<{ kinds: string[]; re
   }
   const kinds = asked === "kinds" ? parseKinds(session).map(({ name }) => name) : [];
   // One for the kind, one for the title
-  const left = await session.step("\x03\x03", { list: POST_LIST, notice: ANY_KEY });
+  const left = await session.step(press`\x03\x03`, { list: POST_LIST, notice: ANY_KEY });
   if (left === "notice") await session.step(KEY.space, { list: POST_LIST });
   return { kinds };
 }
@@ -93,7 +94,7 @@ export async function post(session: Session, me: string, options: NewPost): Prom
     }
     if (kind && inTitle === kind.name) title = rest!;
     prefix = kind ? `[${kind.name}] ` : "";
-    const next = await session.step((kind?.number ?? "") + KEY.enter, { reserved: /保留給板主使用/, title: /標題：[^\n]*$/m });
+    const next = await session.step(press`${kind?.number ?? ""}${KEY.enter}`, { reserved: /保留給板主使用/, title: /標題：[^\n]*$/m });
     if (next === "reserved") throw new PttError("not_allowed", `Only moderators can post ${wanted} here`);
   }
   await session.step(title, { typed: /標題：[^\n]*/ });
@@ -138,22 +139,22 @@ export async function reply(session: Session, me: string, board: string, aid: st
   if (asked === "onlyMail") throw new PttError("not_allowed", "This board doesn't take replies. A mail to the author is possible.");
   if (asked === "closed") throw new PttError("not_allowed", "The moderators closed this post to replies");
   if (asked !== "where") throw refused(session, "This account can't reply here");
-  const next = await session.step(`f${KEY.enter}`, { title: /採用原標題\[Y\/n\]\?/, notice: ANY_KEY });
+  const next = await session.step(press`f${KEY.enter}`, { title: /採用原標題\[Y\/n\]\?/, notice: ANY_KEY });
   if (next === "notice") throw refused(session, "This account can't reply here");
   const title = /原標題:\s*(.*?)\s*$/m.exec(session.screen.toString())?.[1] ?? to.title;
-  const after = await session.step(`y${KEY.enter}`, { quote: /要引用原文嗎/, editor: EDITOR, notice: ANY_KEY });
+  const after = await session.step(press`y${KEY.enter}`, { quote: /要引用原文嗎/, editor: EDITOR, notice: ANY_KEY });
   if (after === "notice") throw refused(session, "This account can't reply here");
   // Quoting is left to the text itself, which knows what it answers
-  if (after === "quote") await session.step(`n${KEY.enter}`, { editor: EDITOR });
+  if (after === "quote") await session.step(press`n${KEY.enter}`, { editor: EDITOR });
   await typeText(session, body);
   return { ...(await save(session, me, board, title)), to };
 }
 
 async function save(session: Session, me: string, board: string, title: string): Promise<Written> {
   const expected = { signature: SIGNATURE, quotes: /引言比例超過/, notice: /\n ◆ [^\n]*$/, done: ANY_KEY, list: POST_LIST } satisfies Record<string, Match>;
-  let saved = await sendOnce(session, "The post", `s${KEY.enter}`, expected);
+  let saved = await sendOnce(session, "The post", press`s${KEY.enter}`, expected);
   // 0: none of the person's signatures
-  if (saved === "signature") saved = await sendOnce(session, "The post", `0${KEY.enter}`, expected);
+  if (saved === "signature") saved = await sendOnce(session, "The post", press`0${KEY.enter}`, expected);
   if (saved === "quotes") {
     throw new PttError("invalid_text", "PTT turns a post away when more than 80% of it is quoted. Nothing was posted. Quote less, or write more.");
   }
@@ -164,7 +165,7 @@ async function save(session: Session, me: string, board: string, title: string):
     const { posts } = await newestPosts(session);
     const mine = posts.findLast((entry) => entry.author.toLowerCase() === me.toLowerCase() && sameTitle(entry.title, title));
     if (mine) {
-      await session.step(`${mine.index}${KEY.enter}`, { list: POST_LIST });
+      await session.step(press`${mine.index!}${KEY.enter}`, { list: POST_LIST });
       const aid = await codeOfPost(session);
       if (aid) return { board, title, aid, url: urlOf(board, aid) };
     }
@@ -188,7 +189,7 @@ export async function deletePost(session: Session, me: string, board: string, ai
   }
   const asked = await session.step("d", { confirm: /請確定刪除\s*\(Y\/N\)/, notice: ANY_KEY, list: POST_LIST });
   if (asked !== "confirm") throw refused(session, "PTT doesn't let this post be deleted");
-  const done = await sendOnce(session, "The deletion", `y${KEY.enter}`, { notice: /\n ◆ [^\n]*$/, key: ANY_KEY, list: POST_LIST });
+  const done = await sendOnce(session, "The deletion", press`y${KEY.enter}`, { notice: /\n ◆ [^\n]*$/, key: ANY_KEY, list: POST_LIST });
   if (done === "notice") throw refused(session, "PTT didn't delete it");
   if (done === "key") await sendOnce(session, "The deletion", KEY.space, { list: POST_LIST });
   return entry;

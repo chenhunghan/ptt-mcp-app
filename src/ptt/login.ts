@@ -1,6 +1,6 @@
 import { MAIN } from "./board.ts";
 import { PttError } from "./errors.ts";
-import { KEY, type Match, Session } from "./session.ts";
+import { KEY, type Keys, type Match, Session, press } from "./session.ts";
 import type { Connect } from "./transport.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -91,9 +91,9 @@ export async function login(session: Session, options: LoginOptions): Promise<Lo
   if (asked === "refused") throw refusal(session);
   // The comma asks for UTF-8
   const name = session.screen.encoding === "utf-8" ? `${id},` : id;
-  const next = await session.step(name + KEY.enter, { refused: AFTER_PASSWORD.refused, password: /請輸入您?的?密碼/ }, { plain: true });
+  const next = await session.step(press`${name}${KEY.enter}`, { refused: AFTER_PASSWORD.refused, password: /請輸入您?的?密碼/ }, { plain: true });
   if (next === "refused") throw refusal(session);
-  return enter(session, options.password + KEY.enter, options.endOtherSessions ?? false);
+  return enter(session, press`${options.password}${KEY.enter}`, options.endOtherSessions ?? false);
 }
 
 const waitsForCode = (session: Session) => TWO_FACTOR.test(session.text);
@@ -101,10 +101,10 @@ const waitsForCode = (session: Session) => TWO_FACTOR.test(session.text);
 export async function submitTwoFactor(session: Session, code: string, endOtherSessions = false): Promise<LoginResult> {
   // Anywhere else the digits would be taken as keys
   if (!waitsForCode(session)) throw new PttError("unexpected_screen", "PTT isn't asking for a code");
-  return enter(session, code.replace(/\s/g, "") + KEY.enter, endOtherSessions, true);
+  return enter(session, press`${code.replace(/\s/g, "")}${KEY.enter}`, endOtherSessions, true);
 }
 
-async function enter(session: Session, secret: string, endOtherSessions: boolean, isCode = false): Promise<LoginResult> {
+async function enter(session: Session, secret: Keys, endOtherSessions: boolean, isCode = false): Promise<LoginResult> {
   const result: LoginResult = { failedAttempts: false, otherSessions: false };
   // The page before asks for the code too, and may still be there
   const { twoFactor, ...others } = AFTER_PASSWORD;
@@ -115,7 +115,7 @@ async function enter(session: Session, secret: string, endOtherSessions: boolean
     throw new PttError("connection_lost", "PTT ended the connection right after the password", HOUR);
   });
   let slot = 0;
-  const answer = async (keys: string) => {
+  const answer = async (keys: Keys) => {
     // Never without waiting for the redraw: a question still on the screen
     // would be answered twice, and the second answer typed into the next page
     found = await session.step<string>(keys, others);
@@ -140,7 +140,7 @@ async function enter(session: Session, secret: string, endOtherSessions: boolean
       case "otherSessions":
         result.otherSessions = !endOtherSessions;
         try {
-          await answer((endOtherSessions ? "y" : "n") + KEY.enter);
+          await answer(press`${endOtherSessions ? "y" : "n"}${KEY.enter}`);
         } catch (error) {
           if (endOtherSessions || !(error instanceof PttError) || error.code !== "connection_lost") throw error;
           // It hangs up when the person keeps their other sessions and there are too many of them
@@ -150,23 +150,23 @@ async function enter(session: Session, secret: string, endOtherSessions: boolean
       case "failedAttempts":
         // It's a warning for the person: it stays until they delete it themselves
         result.failedAttempts = true;
-        await answer(`n${KEY.enter}`);
+        await answer(press`n${KEY.enter}`);
         break;
       case "newBoards":
-        await answer(`n${KEY.enter}`);
+        await answer(press`n${KEY.enter}`);
         break;
       case "draft":
         // A post the person was writing when their connection broke. PTT
         // offers to throw it away: it's kept in the first free of ten places.
-        await answer(`s${KEY.enter}`);
+        await answer(press`s${KEY.enter}`);
         break;
       case "draftPlace":
         if (slot > 9) throw new PttError("account_incomplete", "PTT holds an unfinished post, and all ten places for drafts are taken. Open PTT once and decide what to do with it.");
         result.savedDraft = slot++;
-        await answer(`${result.savedDraft}${KEY.enter}`);
+        await answer(press`${result.savedDraft}${KEY.enter}`);
         break;
       case "draftTaken":
-        await answer(`n${KEY.enter}`);
+        await answer(press`n${KEY.enter}`);
         break;
       default:
         await answer(KEY.space);
@@ -194,7 +194,7 @@ export async function logout(session: Session): Promise<void> {
   if (!session.open) return;
   try {
     await toMainMenu(session);
-    await session.step(`G${KEY.enter}Y${KEY.enter}`, { goodbye: "此次停留時間" }, { plain: true, timeout: 3000 });
+    await session.step(press`G${KEY.enter}Y${KEY.enter}`, { goodbye: "此次停留時間" }, { plain: true, timeout: 3000 });
     await session.step(KEY.space, { gone: () => false }, { plain: true, timeout: 1500 });
   } catch {
     // Gone is gone
@@ -205,7 +205,7 @@ export async function logout(session: Session): Promise<void> {
 
 export async function toMainMenu(session: Session): Promise<void> {
   // Out of the editor without saving, when that's where it is
-  if (EDITOR.test(session.text)) await session.step(`${KEY.ctrlX}a${KEY.enter}`, { left: (screen) => !EDITOR.test(screen.toString()) });
+  if (EDITOR.test(session.text)) await session.step(press`${KEY.ctrlX}a${KEY.enter}`, { left: (screen) => !EDITOR.test(screen.toString()) });
   await session.step(MAIN, { menu: MAIN_MENU });
 }
 

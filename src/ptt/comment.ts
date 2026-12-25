@@ -3,7 +3,7 @@ import { PttError } from "./errors.ts";
 import { type PostEntry, goToPost } from "./list.ts";
 import { ANY_KEY, refused, sendOnce } from "./notice.ts";
 import type { Comment } from "./read.ts";
-import { KEY, type Match, type Session } from "./session.ts";
+import { KEY, type Match, type Session, press } from "./session.ts";
 import { checkLine } from "./text.ts";
 import { width } from "./big5uao.ts";
 
@@ -29,13 +29,13 @@ export async function comment(session: Session, board: string, aid: string, kind
     const why = /時間太近/.test(session.text) ? "less than 90 seconds have passed since the last comment" : "it's the person's own post";
     throw new PttError("not_allowed", `PTT only takes → here, not ${kind}, because ${why}`);
   }
-  await session.step(line + KEY.enter, { confirm: /確定\[y\/N\]:?\s*$/ });
+  await session.step(press`${line}${KEY.enter}`, { confirm: /確定\[y\/N\]:?\s*$/ });
   const typed = /(?:推|噓|→) [A-Za-z0-9]+\s*: ?(.*?)\s*確定\[y\/N\]/.exec(session.screen.lines().at(-1)!)?.[1] ?? "";
   if (typed !== line) {
-    await session.step(`n${KEY.enter}`, { list: POST_LIST });
+    await session.step(press`n${KEY.enter}`, { list: POST_LIST });
     throw new PttError("invalid_text", `The comment is too long: at most ${width(typed)} columns fit in one here, and it has ${width(line)} (a Chinese character takes 2). Nothing was sent. Shorten it, or split it into several.`);
   }
-  const sent = await sendOnce(session, "The comment", `y${KEY.enter}`, { notice: ANY_KEY, list: POST_LIST });
+  const sent = await sendOnce(session, "The comment", press`y${KEY.enter}`, { notice: ANY_KEY, list: POST_LIST });
   if (sent === "notice") throw refused(session, "PTT didn't accept the comment");
   return post;
 }

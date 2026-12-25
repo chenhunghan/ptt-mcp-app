@@ -3,7 +3,7 @@ import { POST_LIST, type Search, openBoard, search } from "./board.ts";
 import { PttError } from "./errors.ts";
 import { ANY_KEY } from "./notice.ts";
 import type { Screen } from "./screen.ts";
-import { KEY, type Session } from "./session.ts";
+import { KEY, type Keys, type Session, press } from "./session.ts";
 
 export type PostEntry = {
   /** Its number in the list, which changes when posts before it are deleted. None for pinned posts. */
@@ -75,7 +75,7 @@ export async function openList(session: Session, name: string, by: Search = {}):
 export async function postsInRange(session: Session, first: number, last: number): Promise<PostEntry[]> {
   const found = new Map<number, PostEntry>();
   for (let at = last; at >= first; ) {
-    await session.step(`${at}${KEY.enter}`, { list: POST_LIST });
+    await session.step(press`${at}${KEY.enter}`, { list: POST_LIST });
     const page = parseList(session.screen).filter((post) => post.index !== undefined && post.index <= at);
     // A page shows what fits before and after the post it was turned to
     for (const post of page) if (post.index! >= first) found.set(post.index!, post);
@@ -97,7 +97,7 @@ export async function listPosts(session: Session, name: string, by: Search = {},
 
 /** The last page of the open list. */
 export async function newestPosts(session: Session): Promise<Omit<PostList, "board">> {
-  await session.step("1\r$", { list: POST_LIST });
+  await session.step(press`1${KEY.enter}$`, { list: POST_LIST });
   const page = parseList(session.screen);
   return { posts: page.filter((post) => post.index !== undefined), pinned: page.filter((post) => post.index === undefined) };
 }
@@ -107,11 +107,11 @@ export async function goToPost(session: Session, ref: PostRef): Promise<PostEntr
   await openBoard(session, ref.board);
   if ("aid" in ref) {
     if (!isAid(ref.aid)) throw new PttError("no_such_post", `"${ref.aid}" isn't an article code`);
-    const found = await session.step(`#${ref.aid.replace("#", "")}${KEY.enter}`, { missing: /找不到(這個)?文章/, notice: ANY_KEY, list: POST_LIST });
+    const found = await session.step(press`#${ref.aid.replace("#", "")}${KEY.enter}`, { missing: /找不到(這個)?文章/, notice: ANY_KEY, list: POST_LIST });
     if (found !== "list") throw new PttError("no_such_post", `There's no post ${ref.aid} on ${ref.board}. It may have been deleted, or be on another board.`);
   } else {
     if (ref.search && !(await search(session, ref.search))) throw new PttError("no_such_post", "Nothing on this board matches that search any more");
-    await session.step(`${ref.index}${KEY.enter}`, { list: POST_LIST });
+    await session.step(press`${ref.index}${KEY.enter}`, { list: POST_LIST });
   }
   const post = current(session.screen);
   if (!post || ("index" in ref && post.index !== ref.index)) {
@@ -127,7 +127,7 @@ export async function pinnedPosts(session: Session, name: string): Promise<{ boa
   const posts: (PostEntry & { aid?: string })[] = (await newestPosts(session)).pinned;
   for (const [i, post] of posts.entries()) {
     // They have no number, but they are the last ones
-    await session.step(`$${KEY.up.repeat(posts.length - 1 - i)}`, { list: POST_LIST });
+    await session.step(press`$${KEY.up.repeat(posts.length - 1 - i)}`, { list: POST_LIST });
     const aid = await codeOfPost(session);
     if (aid) post.aid = aid;
   }
@@ -152,11 +152,11 @@ export async function codeOfPost(session: Session): Promise<string | undefined> 
  */
 export async function firstPostSince(session: Session, time: number, last: number): Promise<number | undefined> {
   // All keys of one look at once: closing the page before, the number, and Q for the code
-  let close = "";
+  let close: Keys | "" = "";
   const at = async (index: number, end: number): Promise<number | undefined> => {
     // Deleted posts have no code: the next one that has does as well
     for (let i = index; i <= end && i < index + 30; i++) {
-      const found = await session.step(`${close}${i}${KEY.enter}Q`, { code: CODE_PAGE, none: ANY_KEY, list: POST_LIST });
+      const found = await session.step(press`${close}${i}${KEY.enter}Q`, { code: CODE_PAGE, none: ANY_KEY, list: POST_LIST });
       close = found === "list" ? "" : KEY.space;
       const aid = found === "code" ? codeOn(session) : undefined;
       if (aid) return timeOfAid(aid);

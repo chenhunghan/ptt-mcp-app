@@ -4,7 +4,7 @@ import { type PostRef, codeOfPost, goToPost } from "./list.ts";
 import { ANY_KEY, refused } from "./notice.ts";
 import { POST_LIST } from "./board.ts";
 import type { Screen } from "./screen.ts";
-import { KEY, type Match, type Session } from "./session.ts";
+import { KEY, type Keys, type Match, type Session, press } from "./session.ts";
 
 export type Comment = {
   kind: "推" | "噓" | "→";
@@ -35,7 +35,7 @@ export type Post = {
 };
 
 const PAGER: Match = /瀏覽 第 [^\n]*目前顯示: 第 \d+~\d+ 行/;
-const NEXT_PAGE = "\x1b[6~";
+const NEXT_PAGE = press`\x1b[6~`;
 const MAX_PAGES = 60;
 
 const PAGER_OR_QUESTION = {
@@ -52,7 +52,7 @@ const PAGER_OR_QUESTION = {
  * last line of the one before, and the last page repeats as many as fit, so
  * lines are kept by the numbers PTT gives.
  */
-export async function readPager(session: Session, keys: string, maxPages = MAX_PAGES): Promise<{ lines: string[]; cut: boolean }> {
+export async function readPager(session: Session, keys: Keys, maxPages = MAX_PAGES): Promise<{ lines: string[]; cut: boolean }> {
   let found = await session.step(keys, PAGER_OR_QUESTION);
   for (let i = 0; found !== "pager"; i++) {
     if (i > 3 || found === "list") throw new PttError("post_deleted", "PTT didn't open it. It may have been deleted just now.");
@@ -60,7 +60,7 @@ export async function readPager(session: Session, keys: string, maxPages = MAX_P
       const error = refused(session, "PTT didn't open it", "no_such_post");
       if (/PTT says/.test(error.message)) throw error;
     }
-    found = await session.step(found === "movie" ? `n${KEY.enter}` : found === "playing" ? "q" : KEY.space, PAGER_OR_QUESTION);
+    found = await session.step(found === "movie" ? press`n${KEY.enter}` : found === "playing" ? "q" : KEY.space, PAGER_OR_QUESTION);
   }
   const lines = new Map<number, string>();
   let cut = false;
