@@ -37,6 +37,7 @@ const RULES = [
   ["a lock: while nobody uses it", "src/account.ts", `ended: () => void this.alone(() => this.ended()).catch(() => undefined)`, ``, "server/account", "can have locked the account (used after a restart)"],
   ["a lock: before the login is saved again", "src/account.ts", `if (this.session?.open) await logout(this.session);\n    return this.ended();`, `if (this.session?.open) await logout(this.session);\n    this.session = null;\n    return undefined;`, "server/account", "keeps a lock that comes with the goodbye"],
   ["a pause after PTT hangs up", "src/account.ts", `await this.leaveAlone(locked ?? new ConnectionLost());`, `if (locked) await this.leaveAlone(locked);`, "server/account", "is left alone for a while, whatever the reason"],
+  ["a pause after PTT hangs up, also when it worked", "src/account.ts", `          await this.ended(true);\n`, ``, "server/account", "is left alone for a while also when what was asked worked"],
   ["a pause after PTT hangs up at the password", "src/ptt/login.ts", `right after the password", HOUR)`, `right after the password")`, "ptt/login", "reads the last page, also when PTT hangs up at once"],
   ["no faster than a person", "src/ptt/session.ts", `if (typed) await this.pause();`, ``, "ptt/login", "isn't faster than a person's, also with no answer to wait for"],
 

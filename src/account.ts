@@ -149,7 +149,10 @@ export class PttAccount {
         const session = await this.connected();
         session.deadline = Date.now() + TASK_MS;
         try {
-          return { ok: true, data: await this.tasks[name]({ session, me: this.signedInAs }, input) };
+          const data = await this.tasks[name]({ session, me: this.signedInAs }, input);
+          // It can have worked all the same, without a post's address for example
+          await this.ended(true);
+          return { ok: true, data };
         } finally {
           session.deadline = Infinity;
         }

@@ -21,12 +21,17 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 function setUp() {
   const ptt = new Imitation();
   const storage = new MemoryStorage();
-  const atWork = { now: 0, most: 0, writes: 0, failWith: undefined as PttError | undefined };
+  const atWork = { now: 0, most: 0, writes: 0, failWith: undefined as PttError | undefined, hangsUpAfter: false };
   type On = Parameters<Tasks["user"]>[0];
   const tasks = {
     user: async ({ session }: On, { id }: { id: string }) => {
       atWork.most = Math.max(atWork.most, ++atWork.now);
       await session.step("", { menu: "主功能表" }).finally(() => atWork.now--);
+      if (atWork.hangsUpAfter) {
+        ptt.drop();
+        // Something that the answer can do without
+        await session.step("", { menu: "主功能表" }).catch(() => undefined);
+      }
       return { id };
     },
     sendMail: async ({ session }: On) => {
@@ -409,6 +414,16 @@ describe("a PTT that hangs up while it's used", () => {
     await pass(5 * HOUR);
     expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
     expect(it.ptt.connections).toBe(1);
+  });
+
+  it("is left alone for a while also when what was asked worked", async () => {
+    const it = await loggedIn();
+    it.atWork.hangsUpAfter = true;
+    expect(await it.use()).toEqual({ ok: true, data: { id: "friend" } });
+    expect(await it.use()).toMatchObject({ ok: false, code: "connection_lost", waitMs: expect.any(Number) });
+    expect(it.ptt.connections).toBe(1);
+    await pass(2 * MINUTE);
+    expect((await it.use()).ok).toBe(true);
   });
 
   it("can only have shown a post about locks", async () => {
