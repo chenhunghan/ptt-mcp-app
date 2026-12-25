@@ -37,17 +37,12 @@ const durable = (env: Env, name: string) => env.VAULT.get(env.VAULT.idFromName(n
 
 export const vaultOf = (env: Env) => durable(env, "owner");
 
-let generatedKey: Promise<string> | undefined;
+// Never the promise: when the visitor it was made for leaves, it hangs for everyone
+let generatedKey: string | undefined;
 
 /** TOKEN_ENCRYPTION_KEY when it's set, else one generated on first use and kept in its own Durable Object. */
-export function encryptionKey(env: Env): Promise<string> {
+export async function encryptionKey(env: Env): Promise<string> {
   const secret = env.TOKEN_ENCRYPTION_KEY?.trim();
-  if (secret) return Promise.resolve(secret);
-  generatedKey ??= durable(env, "keyring")
-    .generatedKey()
-    .catch((err: unknown) => {
-      generatedKey = undefined;
-      throw err;
-    });
-  return generatedKey;
+  if (secret) return secret;
+  return (generatedKey ??= await durable(env, "keyring").generatedKey());
 }
