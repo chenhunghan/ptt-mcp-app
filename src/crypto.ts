@@ -72,7 +72,11 @@ export class Sealer {
       // A key of its own for this purpose, derived from the one secret
       const aes = await crypto.subtle.sign("HMAC", base, enc.encode("ptt-mcp-app:aes-gcm"));
       return crypto.subtle.importKey("raw", aes, "AES-GCM", false, ["encrypt", "decrypt"]);
-    })();
+    })().catch((err: unknown) => {
+      // The next call asks for the secret again
+      this.key = undefined;
+      throw err;
+    });
     return this.key;
   }
 

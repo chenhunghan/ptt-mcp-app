@@ -278,6 +278,17 @@ describe("the login", () => {
     expect(JSON.stringify([...it.storage.data])).not.toMatch(/reader|test1234/);
   });
 
+  it("can be opened again once the key for it can be had again", async () => {
+    let fails = true;
+    const sealer = new Sealer(async () => {
+      if (fails) throw new Error("Durable Object reset because its code was updated.");
+      return "a".repeat(64);
+    });
+    await expect(sealer.seal("login", READER)).rejects.toThrow("reset");
+    fails = false;
+    expect(await sealer.open("login", await sealer.seal("login", READER))).toEqual(READER);
+  });
+
   it("goes on with the saved one when a new one is refused", async () => {
     const it = await loggedIn();
     expect(await soon(it.account.saveLogin({ id: "friend", password: "wrong" }))).toMatchObject({ ok: false, code: "wrong_password" });
