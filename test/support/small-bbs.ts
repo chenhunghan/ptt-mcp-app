@@ -36,15 +36,22 @@ export class SmallBbs {
   rounds = 0;
   /** It hangs up at this round: so many ms after its answer, or before it */
   hangsUp: { round: number; after: number | "no answer" } | undefined;
+  /** Its answer at this round, or every answer, takes so many ms to arrive. Later ones don't overtake it, or there's only one for all that was asked meanwhile. */
+  slow: { round?: number; ms: number; once?: boolean } | undefined;
 
   private page: Page = this.field("請輸入代號: ", () => this.go(this.field("請輸入您的密碼: ", () => this.go(this.menu()))));
 
   connect: Connect = async (events) => {
     let asked = 0;
     let open = true;
+    let arrives = 0;
     const show = () => {
+      const { slow } = this;
+      if (slow?.once && Date.now() < arrives) return;
       const drawn = encode(`\x1b[H\x1b[2J${this.page.text()}\x1b[1;1H`);
-      setImmediate(() => events.message(drawn));
+      if (slow && this.rounds === (slow.round ?? this.rounds)) arrives = Date.now() + slow.ms;
+      if (Date.now() <= arrives) setTimeout(() => events.message(drawn), arrives - Date.now());
+      else setImmediate(() => events.message(drawn));
     };
     const end = () => {
       open = false;

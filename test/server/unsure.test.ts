@@ -34,6 +34,9 @@ async function on(set: (bbs: SmallBbs) => void = () => {}) {
   return { bbs, account, done, call: (tool: string, args = WRITES[tool]!) => soon(call(tool, args)) };
 }
 
+/** What an answer says became of a write */
+const said = ({ error, text }: { error: boolean; text: string }) => (!error ? "it worked" : /Nothing was /.test(text) ? "nothing" : /may or may not/.test(text) ? "nobody knows" : text);
+
 describe("a write that PTT hangs up on", { timeout: 60_000 }, () => {
   it.each(Object.keys(WRITES))("never says the opposite of what happened (%s)", async (tool) => {
     const whole = await on();
@@ -42,10 +45,43 @@ describe("a write that PTT hangs up on", { timeout: 60_000 }, () => {
     for (let round = 1; round <= whole.bbs.rounds; round++) {
       for (const after of ["no answer", 0, 150, 400] as const) {
         const { call, done } = await on((bbs) => (bbs.hangsUp = { round, after }));
-        const { error, text } = await call(tool);
-        const said = !error ? "it worked" : /Nothing was /.test(text) ? "nothing" : /may or may not/.test(text) ? "nobody knows" : text;
-        expect(done() ? ["it worked", "nobody knows"] : ["nothing", "nobody knows"], `round ${round}, ${after}: ${text}`).toContain(said);
+        const answer = await call(tool);
+        expect(done() ? ["it worked", "nobody knows"] : ["nothing", "nobody knows"], `round ${round}, ${after}: ${answer.text}`).toContain(said(answer));
       }
+    }
+  });
+});
+
+describe("an answer from PTT that takes long", { timeout: 60_000 }, () => {
+  const NEW = ["ptt_post", "ptt_reply", "ptt_send_mail"];
+  const cases: [string, string, Partial<SmallBbs>][] = [
+    ...Object.keys(WRITES).map((tool): [string, string, Partial<SmallBbs>] => [tool, "takes it", {}]),
+    ...NEW.map((tool): [string, string, Partial<SmallBbs>] => [tool, "refuses it", { signatures: 1, refuses: { line: "系統錯誤: 無法寫入檔案。" } }]),
+    // Two pages that look the same, one after the other
+    ...NEW.map((tool): [string, string, Partial<SmallBbs>] => [tool, "asks the same twice", { signatures: 2 }]),
+  ];
+  /** The page is asked for again after 4 s, and comes twice, or once when PTT was only busy */
+  const SLOW = [{ ms: 4_500 }, { ms: 9_000 }, { ms: 4_500, once: true }];
+
+  it.each(cases)("isn't mistaken for the answer to what's typed next (%s, PTT %s)", async (tool, _, set) => {
+    const quick = await on((bbs) => Object.assign(bbs, set));
+    const answer = await quick.call(tool);
+    for (let round = 1; round <= quick.bbs.rounds; round++) {
+      for (const slow of SLOW) {
+        const { call, done } = await on((bbs) => Object.assign(bbs, set, { slow: { round, ...slow } }));
+        expect(await call(tool), `round ${round}, ${JSON.stringify(slow)}`).toEqual(answer);
+        expect(done()).toBe(quick.done());
+      }
+    }
+  });
+
+  it.each(Object.keys(WRITES))("doesn't keep an app waiting for longer than it waits, when all of them do (%s)", async (tool) => {
+    for (const slow of [...SLOW, { ms: 15_000 }]) {
+      const { call, done } = await on((bbs) => (bbs.slow = slow));
+      const start = Date.now();
+      const answer = await call(tool);
+      expect(Date.now() - start).toBeLessThan(51_000);
+      expect(done() ? ["it worked", "nobody knows"] : ["nothing", "nobody knows"], `${JSON.stringify(slow)}: ${answer.text}`).toContain(said(answer));
     }
   });
 });
