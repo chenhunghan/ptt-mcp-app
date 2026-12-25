@@ -17,7 +17,11 @@ function searchFrom(query: string): Search | undefined {
   const score = values.get("score");
   if (title) by.title = title;
   if (author) by.author = author;
-  if (score !== null && /^-?\d+$/.test(score)) by.score = Number(score);
+  if (score !== null) {
+    // Left out, the number would belong to another list, and lead to another post
+    if (!/^-?\d{1,3}$/.test(score)) throw new ToolError(`"score=${score}" isn't a score. Use the post as ptt_posts gives it.`);
+    by.score = Number(score);
+  }
   if (values.has("marked")) by.marked = true;
   return Object.keys(by).length ? by : undefined;
 }

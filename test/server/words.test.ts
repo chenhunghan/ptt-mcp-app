@@ -23,6 +23,7 @@ describe("naming a post", () => {
 
   it("turns away what isn't one, and a number where something is changed", () => {
     for (const text of ["", "Gossiping", "12345", "https://example.org/bbs/Test/M.1.A.1.html", "Test/1 2"]) expect(() => parsePostRef(text), text).toThrow("isn't a post");
+    for (const score of ["many", "1x", "1e3", "9".repeat(25)]) expect(() => parsePostRef(`Test/5?score=${score}`), score).toThrow("isn't a score");
     expect(() => parseFixedRef("Test/5")).toThrow("Numbers move");
   });
 });
