@@ -29,6 +29,8 @@ export class SmallBbs {
   /** The person's own mails. A deletion moves those after it up. */
   inbox = [{ from: "friend", title: "第 1 封信", text: "只給你看" }];
   mailed = "12/01";
+  /** Whether it says so when there are none */
+  saysNoMail = true;
   /** How full it is, above the list */
   room = () => `(容量:${this.inbox.length}/200篇)`;
 
@@ -125,7 +127,7 @@ export class SmallBbs {
   private items: Record<string, () => Page> = {
     F: () => this.boards(),
     G: () => this.field("您確定要離開嗎？ ", () => this.go(GONE)),
-    M: () => this.menu("電子郵件", { R: () => (this.inbox.length ? this.mailbox() : this.notice("", " ◆ 您沒有來信  [按任意鍵繼續]", this.items["M"]!)), S: () => this.field("請輸入使用者代號: ", (to) => this.go(this.field("主題：", (title) => this.go(this.letter(to, title))))) }),
+    M: () => this.menu("電子郵件", { R: () => (this.inbox.length ? this.mailbox() : this.saysNoMail ? this.notice("", " ◆ 您沒有來信  [按任意鍵繼續]", this.items["M"]!) : this.items["M"]!()), S: () => this.field("請輸入使用者代號: ", (to) => this.go(this.field("主題：", (title) => this.go(this.letter(to, title))))) }),
     T: () => this.menu("聊天說話", { Q: () => this.field("請輸入使用者代號: ", (id) => this.go(this.notice(`《ＩＤ暱稱》${id} (測試)《登入次數》1 次\n《個人名片》`, ANY_KEY, () => this.menu("聊天說話", {})))) }),
   };
 
@@ -150,6 +152,8 @@ export class SmallBbs {
         if (key === "\x06" && at + 96 < boardRows.length) return this.go(this.boards(at + 96));
         if (key === "/") this.go(this.field("請輸入看板中文關鍵字: ", () => this.go(this.boards()), () => this.boards()));
         else if (key === LEFT) this.go(this.menu());
+        // A folder, with nothing in it
+        else if (key === "\x1bOC") this.go({ text: () => rows("【看板列表】\n[y]只列最愛\n編號", " 選擇看板  (h)說明"), key: (left) => left === LEFT && this.go(this.boards(at)) });
       },
     };
   }

@@ -26,6 +26,9 @@ describe("a mailbox", () => {
     bbs.inbox = [];
     expect((await call("ptt_mails")).text).toBe("No mails.");
     expect((await call("ptt_account")).text).toMatch(/^PTT user reader\nNo mails\.\n/);
+    // Back in the menu, without a word
+    bbs.saysNoMail = false;
+    expect((await call("ptt_mails")).text).toBe("This version can't read PTT's list of mails.");
   });
 
   it("isn't called empty when its list can't be read", async () => {
@@ -77,6 +80,18 @@ describe("deleting mails", () => {
     bbs.inbox.push({ from: "friend", title: "Re: 午餐", text: "第 6 封" });
     expect(await remove(4)).toMatchObject({ error: false });
     expect(left()).toEqual([1, 2, 3, 6]);
+  });
+
+  it("takes the whole title, or what PTT shows of a long one", async () => {
+    const { bbs, call, remove } = await withMails();
+    bbs.inbox = ["午餐改期", "Re:", "一個很長的標題，列表放不…"].map((title) => ({ from: "friend", title, text: "" }));
+    await call("ptt_mails");
+    for (const [number, title] of [[1, "午餐"], [2, "午餐"], [3, "一個很長"]] as const) {
+      expect(await remove(number, title)).toEqual(AGAIN);
+      await call("ptt_mails");
+    }
+    expect(await remove(3, "Re: 一個很長的標題，列表放不下")).toMatchObject({ error: false });
+    expect(await remove(1, "午餐改期")).toMatchObject({ error: false });
   });
 
   it.each(["Re:", "Re: ", "fw:", " "])("doesn't take %j for the title of any mail", async (title) => {

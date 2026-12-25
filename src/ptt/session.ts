@@ -154,7 +154,8 @@ export class Session {
 
   /** Waits until it isn't too soon for the next keys. */
   async pause(): Promise<void> {
-    const rest = this.typedAt + this.pace - Date.now();
+    // Never longer, also when the clock was put back
+    const rest = Math.min(this.pace, this.typedAt + this.pace - Date.now());
     if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest));
   }
 

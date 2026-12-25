@@ -26,15 +26,16 @@ function parseMails(screen: Screen): MailEntry[] {
     });
 }
 
-async function openMailbox(session: Session): Promise<boolean> {
+async function openMailbox(session: Session): Promise<"list" | "none" | "menu"> {
   const found = await session.step(press`${MAIN}M${KEY.enter}R${KEY.enter}`, { list: MAIL_LIST, none: /沒有信件|沒有來信/, notice: ANY_KEY, menu: MAIL_MENU });
   if (found === "notice") throw refused(session, "PTT didn't open the mailbox");
-  return found === "list";
+  return found;
 }
 
 /** The newest mails, or those up to a number, newest last. */
 export async function listMails(session: Session, count = 20, before?: number): Promise<Mailbox> {
-  if (!(await openMailbox(session))) return { mails: [], empty: true };
+  const opened = await openMailbox(session);
+  if (opened !== "list") return { mails: [], empty: opened === "none" };
   const [, used, capacity] = /容量:\s*(\d+)\/(\d+)/.exec(session.screen.toString()) ?? [];
   await session.step(before === undefined ? press`1${KEY.enter}$` : press`${Math.max(1, before)}${KEY.enter}`, { list: MAIL_LIST });
   const found = new Map<number, MailEntry>();
@@ -49,7 +50,7 @@ export async function listMails(session: Session, count = 20, before?: number): 
 }
 
 async function goToMail(session: Session, index: number): Promise<MailEntry> {
-  if (await openMailbox(session)) {
+  if ((await openMailbox(session)) === "list") {
     await session.step(press`${index}${KEY.enter}`, { list: MAIL_LIST });
     const mail = parseMails(session.screen).find((entry) => entry.index === index);
     if (mail) return mail;
@@ -68,7 +69,9 @@ export async function readMail(session: Session, index: number): Promise<Mail> {
 /** Deletes a mail. The numbers move with every deletion, so the title has to match as well. */
 export async function deleteMail(session: Session, index: number, title: string): Promise<MailEntry> {
   const mail = await goToMail(session, index);
-  if (!bareTitle(title) || !(sameTitle(mail.title, title) || sameTitle(title, mail.title))) {
+  // A title in the list that PTT cut is only a beginning
+  const same = bareTitle(mail.title) === bareTitle(title) || (/[^…\s]\s*…$/.test(bareTitle(mail.title)) && sameTitle(mail.title, title));
+  if (!bareTitle(title) || !same) {
     throw new PttError("changed_meanwhile", `Mail ${index} is "${mail.title}" from ${mail.author}, not "${title}". Nothing was deleted. List the mails again.`);
   }
   const asked = await session.step("d", { confirm: /請確定刪除\s*\(Y\/N\)|刪除[^\n]*\[?[yY]\/[nN]\]?/, notice: ANY_KEY, list: MAIL_LIST });

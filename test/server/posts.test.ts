@@ -19,6 +19,18 @@ describe("a post", () => {
     expect(answer.includes(", no comments")).toBe(!heading);
   });
 
+  it("goes on in parts where its author added a lot below", async () => {
+    const line = "z".repeat(78);
+    const text = `${OWN}\n${Array(85).fill(line).join("\n")}\n${ADDED.split("\n")[1]}`;
+    const first = await read(text);
+    const next = Number(/text_from=(\d+)/.exec(first)![1]);
+    const second = await read(text, { text_from: next });
+    expect(second).not.toContain("text_from");
+    const count = (answer: string) => answer.match(/z/g)!.length;
+    expect(count(first) + count(second)).toBe(85 * 78);
+    expect(second).not.toContain("六點一起吃嗎");
+  });
+
   it("isn't said to have no comments when it isn't known where they start", async () => {
     // Its author can take PTT's lines out, and the comments are read as text
     const answer = await read(`六點一起吃嗎\n${COMMENT}`);
@@ -50,5 +62,8 @@ describe("a list of posts", () => {
     expect((await call("ptt_posts", { board: "Test" })).text).toBe("This version can't read PTT's list of posts on Test.");
     bbs.dated = "112/18";
     expect((await call("ptt_posts", { board: "Test" })).text).toMatch(/^Test: 1 of /);
+    // Only the page with the older ones
+    Object.defineProperty(bbs, "dated", { get: () => (/\$[^$]*\d\r[^$]*$/.test(bbs.typed) ? "12-18 " : "112/18") });
+    expect((await call("ptt_posts", { board: "Test", before: 2 })).text).toBe("This version can't read PTT's list of posts on Test.");
   });
 });

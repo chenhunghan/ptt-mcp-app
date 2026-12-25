@@ -23,6 +23,17 @@ describe("a list of boards that's longer than a page", () => {
     expect(shown((await call("ptt_boards")).text)).toEqual([listed, more]);
   });
 
+  it("says so also when there are folders among them", async () => {
+    const folders = Array.from({ length: 20 }, (_, i) => `MyFavFolder  目錄 □第 ${i + 1} 個目錄`);
+    const { bbs, call } = await onSmallBbs((it) => (it.boardRows = [...boards(290), ...folders]));
+    expect(shown((await call("ptt_boards")).text)).toEqual([290, false]);
+    bbs.boardRows = [...folders, ...boards(301)];
+    expect(shown((await call("ptt_boards")).text)).toEqual([300, true]);
+    // All that there are, though it's more than 300 rows
+    bbs.boardRows = [...folders, ...boards(295)];
+    expect(shown((await call("ptt_boards")).text)).toEqual([295, false]);
+  });
+
   it.each([[50, 50, false], [51, 50, true], [96, 50, true]])("says so when boards of a search are left out (%i)", async (there, listed, more) => {
     const { call } = await onSmallBbs((bbs) => (bbs.boardRows = boards(there)));
     const { text } = await call("ptt_boards", { search: "測試" });

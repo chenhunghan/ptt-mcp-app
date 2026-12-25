@@ -2,6 +2,7 @@
 import { boardInfo, boardNames, favouriteBoards, openBoard, searchBoards, type BoardEntry, type BoardInfo, type Search } from "./ptt/board.ts";
 import { comment } from "./ptt/comment.ts";
 import { PttError } from "./ptt/errors.ts";
+import { additions } from "./format.ts";
 import { firstPostSince, openList, pinnedPosts, postsInRange, type PostEntry, type PostRef } from "./ptt/list.ts";
 import { deleteMail, listMails, type Mail, type Mailbox, type MailEntry, readMail, sendMail } from "./ptt/mail.ts";
 import { type Comment, type Post, readPost } from "./ptt/read.ts";
@@ -131,7 +132,7 @@ export function createTasks(now: () => number = Date.now): Tasks {
     const found = total ? await postsInRange(session, to - looked + 1, to) : [];
     if (popular) found.sort((a, b) => scoreOf(b) - scoreOf(a) || b.index! - a.index!);
     else found.reverse();
-    return { board, posts: found.slice(0, count), by, total, looked, ...(unreadable && { unreadable }) };
+    return { board, posts: found.slice(0, count), by, total, looked, ...((unreadable || (total > 0 && !found.length)) && { unreadable: true }) };
   }
 
   return {
@@ -171,10 +172,12 @@ export function createTasks(now: () => number = Date.now): Tasks {
       const counts = { 推: 0, 噓: 0, "→": 0 };
       for (const { kind } of kept.comments) counts[kind]++;
       const from = wanted.from < 0 ? Math.max(0, chosen.length + wanted.from) : Math.min(wanted.from, chosen.length);
+      // Without comments to stand between, what the author added goes on where the text ends
+      const body = kept.comments.length ? kept.body : [kept.body, ...additions(kept.later).map(({ text }) => text)].join("\n");
       return {
         ...kept,
-        body: kept.body.slice(text.from, text.from + text.count),
-        textLength: kept.body.length,
+        body: body.slice(text.from, text.from + text.count),
+        textLength: body.length,
         comments: chosen.slice(from, from + wanted.count),
         commentsFrom: from,
         commentsFound: chosen.length,

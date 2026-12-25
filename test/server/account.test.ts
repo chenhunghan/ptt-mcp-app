@@ -87,6 +87,10 @@ describe("one connection", () => {
       vi.setSystemTime(Date.now() - ms);
       await rest(it);
     }
+    const it = await loggedIn();
+    vi.setSystemTime(Date.now() - HOUR);
+    await pass(6 * MINUTE);
+    await vi.waitFor(() => expect(it.ptt.open).toBe(0));
   });
 
   it("is made again when it broke off, or died without a word", async () => {
@@ -264,6 +268,15 @@ describe("two-step sign-in", () => {
     expect(it.ptt.signIns).toHaveLength(3);
     await rest(it);
     expect(await it.use()).toMatchObject({ ok: false, code: "needs_two_factor" });
+  });
+
+  it("isn't tried with a code while the account is locked, from a form that was still open", async () => {
+    const it = await loggedIn();
+    it.ptt.hangsUpWith = LOCKED;
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    it.ptt.hangsUpWith = undefined;
+    expect(await soon(it.account.submitCode("123456"))).toMatchObject({ ok: false, code: "account_locked", waitMs: expect.any(Number) });
+    expect(it.ptt.signIns).toHaveLength(1);
   });
 });
 
@@ -446,6 +459,16 @@ describe("a PTT that hangs up while it's used", () => {
     expect((await it.use()).ok).toBe(true);
   });
 
+  it("is left alone for a while also when it hangs up right after", async () => {
+    const it = await loggedIn();
+    expect((await it.use()).ok).toBe(true);
+    await pass(1000);
+    it.ptt.drop();
+    await pass(100);
+    expect(await it.use()).toMatchObject({ ok: false, code: "connection_lost", waitMs: expect.any(Number) });
+    expect(it.ptt.connections).toBe(1);
+  });
+
   it("can only have shown a post about locks", async () => {
     const it = await loggedIn();
     it.ptt.hangsUpWith = "[PTT DDoS/BOT 偵測系統] 暫停登入 159 小時\r\n  瀏覽 第 1/1 頁 (100%)";
@@ -481,6 +504,18 @@ describe("a PTT that hangs up while nobody uses it", () => {
     await pass(HOUR);
     it.ptt.refusal = undefined;
     expect(await soon(it.account.saveLogin(READER))).toEqual({ ok: true });
+  });
+
+  it("can have locked the account while nothing could be written down", async () => {
+    const it = await loggedIn();
+    await pass(MINUTE);
+    const put = vi.spyOn(it.storage, "put").mockRejectedValue(new Error("full"));
+    it.ptt.drop(LOCK);
+    await pass(100);
+    await expect(it.account.run("user", { id: "friend" })).rejects.toThrow("full");
+    put.mockRestore();
+    expect(await it.use()).toMatchObject({ ok: false, code: "account_locked" });
+    expect(it.ptt.signIns).toHaveLength(1);
   });
 
   it("keeps a lock that comes with the goodbye", async () => {
