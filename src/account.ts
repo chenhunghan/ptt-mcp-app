@@ -216,6 +216,9 @@ export class PttAccount {
     // Counted before, so that tries that end in an error count as well
     const room = await this.vault.rateLimits([SIGN_INS.hour, SIGN_INS.day]);
     if (!room.ok) throw new NotNow({ code: "limited", message: `This server signs in to PTT at most ${room.full!.limit} times ${room.full === SIGN_INS.hour ? "an hour" : "a day"}, because PTT locks accounts that do it too often.`, waitMs: room.retryAfterMs });
+    // Not earlier: when there's no sign-in left, the connection that works stays
+    const locked = await this.leave();
+    if (locked) throw locked;
     // A lock is written down at once: this server may be gone before the next use
     const session = new Session(this.connect, { pace: this.pace, ended: () => void this.alone(() => this.ended()).catch(() => undefined) });
     try {
@@ -262,7 +265,7 @@ export class PttAccount {
   }
 
   private async signInAndSave(login: { id: string; password: string }, endOtherSessions: boolean): Promise<Saved> {
-    await this.leave();
+    await this.ended();
     const hold = await this.hold();
     if (hold && LOCKS.has(hold.code)) return { ok: false, code: hold.code, message: HOLD_MESSAGES[hold.code]!, ...(hold.until && { waitMs: hold.until - this.now() }) };
     const before = await this.storage.get<Hold>("hold");
@@ -354,15 +357,16 @@ export class PttAccount {
   private rest(): void {
     clearTimeout(this.idle);
     if (!this.session?.open) return;
-    this.idle = setTimeout(() => void this.alone(() => (this.now() - this.lastUsed >= this.idleMs ? this.leave() : Promise.resolve())).catch(() => undefined), this.idleMs);
+    this.idle = setTimeout(() => void this.alone(() => (this.now() - this.lastUsed >= this.idleMs ? this.leave() : Promise.resolve(undefined))).catch(() => undefined), this.idleMs);
     // On a computer, it doesn't keep the program from ending
     (this.idle as { unref?: () => void }).unref?.();
   }
 
-  private async leave(): Promise<void> {
+  /** Says when PTT ended the connection with a lock meanwhile. */
+  private async leave(): Promise<PttError | undefined> {
     clearTimeout(this.idle);
     if (this.session?.open) await logout(this.session);
-    await this.ended();
+    return this.ended();
   }
 
   private drop(): void {

@@ -127,6 +127,24 @@ describe("the limit on sign-ins", () => {
     expect((await it.use()).ok).toBe(true);
   });
 
+  it("leaves the connection alone when a login is saved and there's none left", async () => {
+    const it = await loggedIn();
+    for (let i = 0; i < 5; i++) {
+      it.ptt.drop();
+      await pass(3 * MINUTE);
+      expect((await it.use()).ok).toBe(true);
+    }
+    expect(await it.account.status()).toMatchObject({ signInsLeft: { hour: 0 } });
+    expect(await soon(it.account.saveLogin(READER))).toMatchObject({ ok: false, code: "limited" });
+    expect((await it.use()).ok).toBe(true);
+    expect([it.ptt.open, it.ptt.signIns.length]).toEqual([1, 6]);
+    // It still ends when nobody uses it
+    await rest(it);
+    // One that can be made counts once, also when it fails
+    expect(await soon(it.account.saveLogin({ id: "reader", password: "wrong" }))).toMatchObject({ code: "wrong_password" });
+    expect(await it.account.status()).toMatchObject({ signInsLeft: { hour: 5 } });
+  });
+
   it("counts them for the day too", async () => {
     const it = await loggedIn();
     for (let i = 1; i < 20; i++) {
