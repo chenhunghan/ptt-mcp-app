@@ -7,6 +7,10 @@ describe("what assistants are told about acting without being asked", () => {
   const BANS = /only (what|when|if) the user (just )?asked|only when asked|no (routines|schedules|digests|summaries)|(don't|never|not) [^.\n]*\b(routine|schedule|digest|summary)/i;
   const guide = readFileSync(new URL("../../docs/muse.md", import.meta.url).pathname, "utf8");
 
+  it("has no list of tools to allow: one made at setup leaves out what an update adds", () => {
+    expect(guide).not.toMatch(/allow-?list|\ballow\s+(these|it|them|all|the)\b/i);
+  });
+
   it("is to do it, in every app", async () => {
     const { client } = await signedInAssistant(new SmallBbs().connect);
     const instructions = client.getInstructions()!;

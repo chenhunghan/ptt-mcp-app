@@ -27,36 +27,26 @@ Never ask for the PIN, the PTT password or a code in chat.
 
 ## Tools
 
-Allow these; they only read:
+Ask the server for its tools: this file doesn't name them, because updates add
+and change them. Each tool's description and annotations say what it does and
+whether it only reads.
 
-- `ptt_boards`: the user's favourite boards, or a search for boards
-- `ptt_board`: a board's rules, kinds of posts and pinned posts
-- `ptt_posts`: posts of a board, by words, author, score or day
-- `ptt_read`: a post with its comments
-- `ptt_mails`, `ptt_read_mail`: the user's mail on PTT
-- `ptt_user`: what PTT shows about someone
-- `ptt_account`: new mails, warnings, and whether this server can sign in
-
-These act in the user's name. The server doesn't ask for confirmation; when to
-ask is between you and the user:
-
-- `ptt_comment`, `ptt_post`, `ptt_reply`: everyone can see it
-- `ptt_send_mail`: to one PTT user
-- `ptt_delete_post`, `ptt_delete_mail`: only the user's own; can't be undone
+Some act in the user's name: comments, posts and replies that everyone can see,
+mail to a PTT user, and deleting, which works only on the user's own posts and
+mail and can't be undone. The server doesn't ask for confirmation; when to ask
+is between you and the user.
 
 ## Be proactive
 
 Use the tools that only read on your own initiative, without asking first. One
-leaves a trace: PTT counts a mail as read once `ptt_read_mail` opened it. Tell
+leaves a trace: PTT counts a mail as read once you open it. Tell
 the user what matters without waiting to be asked, and offer a routine. For
 example:
 
-- a morning digest of their favourite boards: `ptt_boards`, then `ptt_posts`
-  with `popular` and `since`
-- new mail: `ptt_account`, then `ptt_mails`
-- new comments on their own posts: `ptt_posts` with author "me", then
-  `ptt_read` with `comments_from`
-- a topic they follow: `ptt_posts` with `title` and `since`
+- a morning digest of their favourite boards: what's popular since the last one
+- new mail
+- new comments on their own posts
+- new posts on a topic they follow
 
 Choose from the lists what's worth opening. Never go through a board post by
 post: PTT locks accounts that it takes for robots.
@@ -77,5 +67,5 @@ that's done or the time it names is over.
 
 ## Verify
 
-Run `ptt_account` and tell the user in a sentence or two what you found. Then
+Look at the account and tell the user in a sentence or two what you found. Then
 offer one routine from above that fits them.
