@@ -32,8 +32,9 @@ and change them. Each tool's description and annotations say what it does and
 whether it only reads.
 
 Some act in the user's name: comments, posts and replies that everyone can see,
-mail to a PTT user, and deleting, which can't be undone. The server doesn't ask
-for confirmation; when to ask is between you and the user.
+mail to a PTT user, and deleting, which works only on the user's own posts and
+mail and can't be undone. The server doesn't ask for confirmation; when to ask
+is between you and the user.
 
 ## Be proactive
 
