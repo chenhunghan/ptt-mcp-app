@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.3.0...ptt-mcp-app-v0.3.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **muse:** leave the list of tools to the server ([#12](https://github.com/chenhunghan/ptt-mcp-app/issues/12)) ([aed8cae](https://github.com/chenhunghan/ptt-mcp-app/commit/aed8cae6111287c40b417b18d229abfb7016cd24))
+
 ## [0.3.0](https://github.com/chenhunghan/ptt-mcp-app/compare/ptt-mcp-app-v0.2.1...ptt-mcp-app-v0.3.0) (2026-12-25)
 
 
